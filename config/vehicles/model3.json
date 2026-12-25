@@ -1,0 +1,15 @@
+{
+  "vehicle": "vehicle.tesla.model3",
+  "body_center": [
+    0.029219,
+    0,
+    0.73586
+  ],
+  "body_extent": [
+    2.39589,
+    1.081725,
+    0.74383
+  ],
+  "front_axle_x_m": 1.61824,
+  "rear_axle_x_m": -1.386405
+}

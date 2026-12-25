@@ -1,0 +1,11 @@
+{
+  "history_frames": 25,
+  "stripe_width_m": 0.2,
+  "noise_floor_m": 0.02,
+  "primitive_m": 0.65,
+  "xy_bin_m": 0.35,
+  "yaw_bin_deg": 10,
+  "change_cost_m": 1,
+  "expansions": 120,
+  "shot_interval": 6
+}

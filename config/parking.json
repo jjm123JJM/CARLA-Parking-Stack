@@ -1,0 +1,12 @@
+{
+  "radii_m": [
+    3,
+    3.5,
+    4,
+    4.5,
+    5
+  ],
+  "sample_m": 0.08,
+  "margin_m": 0.08,
+  "unknown_weight": 5
+}

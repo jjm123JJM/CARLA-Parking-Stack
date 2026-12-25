@@ -1,0 +1,17 @@
+{
+  "white_min": 208,
+  "saturation_max": 65,
+  "min_segment_m": 1.1,
+  "width_m": [
+    2.2,
+    3.4
+  ],
+  "depth_m": [
+    4.2,
+    5.8
+  ],
+  "max_entry_offset_m": 0.38,
+  "gate_m": 0.6,
+  "max_missed": 4,
+  "match_iou": 0.65
+}

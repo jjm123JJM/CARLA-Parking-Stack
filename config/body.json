@@ -1,0 +1,29 @@
+{
+  "fusion": {
+    "algorithm": "ipm",
+    "ground": "local",
+    "local_ground_z_m": 0,
+    "grid": {
+      "width": 500,
+      "height": 500,
+      "resolution_m": 0.04
+    }
+  },
+  "sync": {
+    "max_skew_s": 0.001,
+    "max_gap_s": 0.15
+  },
+  "evaluation": {
+    "min_std": 2,
+    "min_coverage": 0.95,
+    "max_line_p95_m": 0.2,
+    "white_min": 215,
+    "saturation_max": 65
+  },
+  "rig": {
+    "vehicle_file": "vehicles/model3.json",
+    "sensors_file": "sensors/body.json",
+    "calibration_file": "calibration/native.json",
+    "step_s": 0.05
+  }
+}

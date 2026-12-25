@@ -1,0 +1,26 @@
+{
+  "front": {
+    "model": "pinhole",
+    "K": null,
+    "distortion": [],
+    "mount": null
+  },
+  "rear": {
+    "model": "pinhole",
+    "K": null,
+    "distortion": [],
+    "mount": null
+  },
+  "left": {
+    "model": "pinhole",
+    "K": null,
+    "distortion": [],
+    "mount": null
+  },
+  "right": {
+    "model": "pinhole",
+    "K": null,
+    "distortion": [],
+    "mount": null
+  }
+}

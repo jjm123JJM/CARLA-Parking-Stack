@@ -1,0 +1,33 @@
+{
+  "name": "town05_perpendicular_baseline",
+  "map": "Town05_Opt",
+  "ego_spawn": {
+    "x": -1.5,
+    "y": -35.0,
+    "z": 0.8,
+    "yaw_deg": 90.0
+  },
+  "ground_labels": [
+    "Ground"
+  ],
+  "parking_roi_world_xy": {
+    "x_min": -34.0,
+    "x_max": 21.0,
+    "y_min": -50.0,
+    "y_max": -10.0
+  },
+  "preserve_parked_vehicles": true,
+  "reference": "CARLA Actor origin; NOT rear axle",
+  "note": "固定自车位于两排车位间的通道；车位参考只作评估，不传入视觉融合。",
+  "camera_fstop": 2.8,
+  "weather": {
+    "cloudiness": 20.0,
+    "precipitation": 0.0,
+    "precipitation_deposits": 0.0,
+    "wind_intensity": 0.0,
+    "sun_azimuth_angle": 150.0,
+    "sun_altitude_angle": 60.0,
+    "fog_density": 0.0,
+    "wetness": 0.0
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "lidar": {
+    "mount_m": [
+      0,
+      0,
+      1.85
+    ],
+    "attributes": {
+      "channels": 64,
+      "range": 25,
+      "upper_fov": 5,
+      "lower_fov": -45,
+      "points_per_second": 1280000,
+      "rotation_frequency": 20,
+      "noise_stddev": 0.015
+    }
+  },
+  "grid_m": 0.2,
+  "ground_tol_m": 0.09,
+  "obstacle_min_m": 0.14,
+  "obstacle_max_m": 2.1,
+  "min_free_fraction": 0.6,
+  "min_hits": 5,
+  "confirm_frames": 3,
+  "min_half_fraction": 0.35
+}

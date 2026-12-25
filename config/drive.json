@@ -1,0 +1,11 @@
+{
+  "start_y_m": -37.5,
+  "speed_mps": 1.5,
+  "brake_at_m": 6.5,
+  "max_time_s": 12,
+  "delay_frames": [2, 4],
+  "pitch_error_deg": 1.0,
+  "search_radius_m": 0.6,
+  "max_jitter_m": 0.1,
+  "min_visible_fraction": 0.9
+}

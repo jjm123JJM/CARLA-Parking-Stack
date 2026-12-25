@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "apa-surround"
+version = "0.1.0"
+description = "Surround-view perception for parking in CARLA"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "opencv-python>=4.8", "rsplan==1.0.10", "scipy>=1.10"]
+
+[project.optional-dependencies]
+simulation = ["carla==0.9.16"]
+
+[tool.setuptools.packages.find]
+include = ["apa", "apa.*"]
