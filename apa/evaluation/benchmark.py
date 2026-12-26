@@ -1,0 +1,256 @@
+"""只读取批次快照。仿真真值、人工车位均不回传被测算法。"""
+import csv, json, re
+import numpy as np
+import cv2
+from apa.storage import read, write_json
+from apa.evaluation.slots import iou
+from apa.localization import rot, rear_pose
+from apa.planning.motion import footprint
+
+
+def geometry(slot, origin, end, vehicle, refs):
+    # 规划坐标始终固定在首次 PLAN 帧，包括重规划。
+    detected = np.array(slot["corners_m"]) @ rot(origin[2]) + origin[:2]
+    overlap, idx = max(
+        (iou(detected, np.array(ref["corners"])), i) for i, ref in enumerate(refs)
+    )
+    if overlap < 0.65:
+        return dict(iou=overlap)
+    ref = refs[idx]
+    q = np.array(ref["corners"])
+    rear = rear_pose(end, np.zeros(3), vehicle)
+    box = footprint(rear, vehicle)
+    delta = box.mean(0) - q.mean(0)
+    axis = q[2] - q[1]
+    axis = axis / np.linalg.norm(axis)
+    return dict(
+        iou=overlap,
+        reference=ref["id"],
+        free=ref["state"] == "free",
+        longitudinal_m=abs(delta @ axis),
+        lateral_m=abs(delta @ [-axis[1], axis[0]]),
+        axis_deg=abs(
+            (np.degrees(end[2] - np.arctan2(axis[1], axis[0])) + 90) % 180 - 90
+        ),
+        margin_m=min(
+            cv2.pointPolygonTest(q.astype(np.float32), tuple(x), True) for x in box
+        ),
+    )
+
+
+def terminal_checks(limits, speed, position, heading, margin):
+    """静态专项与在线泊车共用终点阈值，额外任务条件由各自评测器提供。"""
+    return dict(
+        stopped=speed < limits["stop_mps"],
+        position=position < limits["position_m"],
+        heading=heading < limits["heading_deg"],
+        margin=margin >= limits["margin_m"],
+    )
+
+
+def evaluate(case, s, t, inputs, dt):
+    limits = case["limits"]
+    expect = case["expect"]
+    truth = np.asarray(t["truth"], float)
+    log = t["log"]
+    start = log[0]["frame"]
+    speed = np.array([r["speed"] for r in log])
+    if (
+        truth.shape != (len(log), 3)
+        or not np.isfinite(truth).all()
+        or not np.isfinite(speed).all()
+        or any(r["frame"] != start + i for i, r in enumerate(log))
+    ):
+        raise ValueError("遥测帧不连续或数据无效")
+    events = s["events"]
+    names = [e["name"] for e in events]
+    times = [e["frame"] - start for e in events]
+    if times != sorted(times) or not 0 <= times[0] <= times[-1] < len(log):
+        raise ValueError("事件时间错误")
+
+    def at(name):
+        return times[names.index(name)]
+
+    required = {
+        "park": "PLAN FORWARD REVERSE PARKED",
+        "stop_replan_park": "PLAN FORWARD CROSSING BRAKE STOP REPLAN REVERSE PARKED",
+        "hold": "PLAN FORWARD BLOCK BRAKE STOP BLOCKED",
+    }[expect].split()
+    order = all(k in names for k in required) and all(
+        at(a) < at(b) for a, b in zip(required, required[1:])
+    )
+    duration = (len(log) - 1) * dt
+    path = np.linalg.norm(np.diff(truth[:, :2], axis=0), axis=1)
+    estimates = np.array([r["pose"] for r in log]) if "pose" in log[0] else None
+    metrics = dict(
+        outcome=s.get("status", names[-1]),
+        seconds=duration,
+        path_m=float(path.sum()),
+        collisions=len(s["collisions"]),
+        speed_end=float(speed[-1]),
+        replans=names.count("REPLAN"),
+    )
+    if estimates is not None:
+        metrics["localization_p95_m"] = float(
+            np.percentile(np.linalg.norm(estimates[:, :2] - truth[:, :2], axis=1), 95)
+        )
+    gears = [False] + [n == "REVERSE" for n in names if n in ("FORWARD", "REVERSE")]
+    metrics["shifts"] = sum(a != b for a, b in zip(gears, gears[1:]))
+    checks = dict(
+        sequence=order,
+        collision_free=not s["collisions"],
+        time=duration <= limits["seconds"],
+        stopped=speed[-1] < limits["stop_mps"],
+    )
+    if order and expect != "park":
+        trigger = at(required[2])
+        b = at("BRAKE")
+        stop = at("STOP")
+        until = at("REPLAN") if expect != "hold" else len(log)
+        metrics.update(
+            brake_s=(stop - b) * dt,
+            response_s=(stop - trigger) * dt,
+            stop_distance_m=float(path[trigger:stop].sum()),
+            hold_s=(until - stop - 1) * dt,
+        )
+        checks.update(
+            response=speed[trigger] > limits["stop_mps"]
+            and metrics["response_s"] <= limits["max_stop_s"],
+            stationary=np.max(speed[stop:until]) < limits["stop_mps"],
+        )
+    if expect == "hold":
+        checks["blocked"] = (
+            names[-1] == "BLOCKED"
+            and not {"PARKED", "REPLAN", "REVERSE"}.intersection(names)
+            and metrics.get("hold_s", 0) >= 8
+        )
+    else:
+        checks["parked"] = names[-1] == "PARKED"
+        if checks["parked"]:
+            metrics.update(
+                {
+                    k: s[k]
+                    for k in (
+                        "position_m",
+                        "heading_deg",
+                        "margin_detected_m",
+                        "localization_p95_m",
+                    )
+                }
+            )
+            metrics.update(
+                geometry(
+                    t["slot"],
+                    truth[at("PLAN")],
+                    truth[-1],
+                    inputs["config"]["rig"],
+                    inputs["reference"]["slots"],
+                )
+            )
+            checks.update(
+                **terminal_checks(
+                    limits,
+                    speed[-1],
+                    s["position_m"],
+                    s["heading_deg"],
+                    metrics.get("margin_m", -1),
+                ),
+                matched=metrics.get("free", False),
+                detected_margin=s["margin_detected_m"] >= limits["margin_m"],
+                axis=metrics.get("axis_deg", 180) < limits["heading_deg"],
+            )
+    failures = [k for k, v in checks.items() if not v]
+    return dict(
+        **metrics, status="FAIL" if failures else "PASS", reason=", ".join(failures)
+    )
+
+
+def load(p):
+    return json.loads(read(p))
+
+
+def clean(cleanup):
+    return {
+        "actors_absent",
+        "settings_restored",
+        "weather_restored",
+    } <= cleanup.keys() and all(x is True for x in cleanup.values())
+
+
+def score(folder, entry, inputs, dt):
+    key = entry["id"]
+    if not re.fullmatch("[a-z][a-z0-9_]*_[0-9]{2}", key):
+        raise ValueError(key)
+    return score_run(folder / key, entry, inputs, dt)
+
+
+def score_run(d, entry, inputs, dt):
+    key = entry["id"]
+    row = dict(id=key, wall_s=entry["wall_s"], status="ERROR", expect="unknown")
+    try:
+        case = load(d / "scenario.json")
+        row.update(expect=case["expect"], map=case["scene"]["map"])
+        if (d / "collision.json").exists():
+            row["collisions"] = len(load(d / "collision.json"))
+        if entry["error"]:
+            return dict(row, reason=entry["error"])
+        cleanup = load(d / "cleanup.json")
+        if not clean(cleanup):
+            raise ValueError("清理失败")
+        plan = load(d / "planning.json")
+        row.update(planning_ms=max(plan) * 1000, plans=len(plan))
+        row.update(
+            evaluate(
+                case, load(d / "summary.json"), load(d / "telemetry.json"), inputs, dt
+            )
+        )
+        if row["outcome"] == "NO_TARGET":
+            if (d / "decisions.json").exists():
+                reasons = load(d / "decisions.json")[0]
+            elif (d / "replay.json").exists():
+                reasons = load(d / "replay.json")["reasons"]
+            else:
+                reasons = {}
+            if reasons and all(v == "margin" for v in reasons.values()):
+                row["reason"] = f"{len(reasons)} 个空位候选均未通过几何余量检查"
+    except Exception as exc:
+        row.update(status="ERROR", reason=str(exc))
+    return row
+
+
+def summarize(rows, planned):
+    def count(group):
+        return dict(passed=sum(r["status"] == "PASS" for r in group), total=len(group))
+
+    return dict(
+        planned=planned,
+        executed=len(rows),
+        errors=sum(r["status"] == "ERROR" for r in rows),
+        collision_runs=sum(bool(r.get("collisions")) for r in rows),
+        collision_observed=sum("collisions" in r for r in rows),
+        all_cases=count(rows),
+        parking=count([r for r in rows if r["expect"] in ("park", "stop_replan_park")]),
+        hold=count([r for r in rows if r["expect"] == "hold"]),
+    )
+
+
+def report(folder):
+    manifest = load(folder / "manifest.json")
+    inputs = load(folder / "inputs.json")
+    rows = [score(folder, e, inputs, manifest["step_s"]) for e in manifest["runs"]]
+    stats = summarize(rows, manifest["planned"])
+    stats["by_case"] = {
+        key: summarize([r for r in rows if r["id"][:-3] == key], manifest["repeat"])
+        for key in sorted({r["id"][:-3] for r in rows})
+    }
+    print(stats, flush=True)
+    write_json(folder / "scores.json", dict(version=1, summary=stats, runs=rows))
+    with (folder / "scores.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(
+            f, fieldnames=list(dict.fromkeys(k for r in rows for k in r))
+        )
+        w.writeheader()
+        w.writerows(rows)
+    from apa.evaluation.dashboard import render
+
+    render(folder, manifest, stats, rows, inputs["reference"]["tolerance_m"])

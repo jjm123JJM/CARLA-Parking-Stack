@@ -1,6 +1,5 @@
 """少量人工车位参考：从独立俯视 RGB 手工选线，不作为感知输入。"""
 import json
-from pathlib import Path
 
 import cv2
 import numpy as np

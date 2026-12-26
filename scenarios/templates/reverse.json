@@ -1,0 +1,33 @@
+{
+  "task": "search_reverse_perpendicular",
+  "search_m": 6.32,
+  "speed_mps": 1.25,
+  "weather": {
+    "cloudiness": 20.0,
+    "precipitation": 0.0,
+    "precipitation_deposits": 0.0,
+    "wind_intensity": 0.0,
+    "sun_azimuth_angle": 150.0,
+    "sun_altitude_angle": 60.0,
+    "fog_density": 0.0,
+    "wetness": 0.0
+  },
+  "event": {
+    "kind": "none",
+    "trigger_m": 0.18,
+    "offset_m": [
+      4.4,
+      2.1
+    ],
+    "speed_mps": 1.25,
+    "duration_s": 3.8
+  },
+  "limits": {
+    "seconds": 65,
+    "position_m": 0.05,
+    "heading_deg": 2,
+    "margin_m": 0.08,
+    "stop_mps": 0.03,
+    "max_stop_s": 0.6
+  }
+}

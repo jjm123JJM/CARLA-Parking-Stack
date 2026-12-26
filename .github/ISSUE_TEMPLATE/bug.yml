@@ -1,0 +1,24 @@
+name: 问题复现
+description: 报告测试、回放或仿真异常
+body:
+  - type: textarea
+    id: environment
+    attributes:
+      label: 代码版本与环境
+      description: 提交号、本地改动、Python 版本，在线时补充 CARLA 服务端和客户端版本及地图
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 最小复现步骤
+      description: 命令、场景、方案、配置差异、复现次数及总次数
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 期望、实测与首个异常
+      description: 提供脱敏的报错或关键事件、帧号、状态、指标和清理结果。请勿上传整份数据。
+    validations:
+      required: true

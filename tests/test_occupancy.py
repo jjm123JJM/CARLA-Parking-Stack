@@ -1,8 +1,8 @@
 import json, unittest
 import numpy as np
-from apa.apps.local_map import scan_at
+from apa.adapters.sequence import scan_at
 from apa.contracts import GridSpec
-from apa.perception.occupancy import Occupancy, rasterize
+from apa.mapping.occupancy import Occupancy, rasterize
 from apa.perception.slots import Slot
 from apa.storage import ROOT, read
 

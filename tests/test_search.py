@@ -1,6 +1,6 @@
 import unittest, json
 import numpy as np
-from apa.apps.compare import cases, compare, fit
+from apa.diagnostics.compare import cases, compare, fit
 from apa.planning.hybrid import search, rollout, wrap
 from apa.perception.refine import refine
 from apa.storage import ROOT, read

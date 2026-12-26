@@ -4,7 +4,7 @@ from itertools import count
 import numpy as np
 from rsplan import planner
 from apa.geometry import wheelbase_m
-from apa.planning.motion import advance, footprint
+from apa.planning.motion import advance
 from apa.planning.collision import sweep
 
 

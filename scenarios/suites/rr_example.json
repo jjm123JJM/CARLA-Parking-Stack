@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "map": "rr_example",
+  "template": "reverse",
+  "cases": [
+    {
+      "id": "rr_clear",
+      "expect": "park"
+    }
+  ]
+}

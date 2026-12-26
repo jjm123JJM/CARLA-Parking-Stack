@@ -3,9 +3,11 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "apa-surround"
+name = "CARLA-Parking-Stack"
 version = "0.1.0"
-description = "Surround-view perception for parking in CARLA"
+description = "Closed-loop parking perception, planning, control and evaluation in CARLA"
+readme = "README.md"
+classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "opencv-python>=4.8", "rsplan==1.0.10", "scipy>=1.10"]
 

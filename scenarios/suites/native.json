@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "map": "town05",
+  "template": "reverse",
+  "cases": [
+    {
+      "id": "clear",
+      "expect": "park"
+    },
+    {
+      "id": "crossing",
+      "expect": "stop_replan_park",
+      "event": {
+        "kind": "crossing"
+      }
+    },
+    {
+      "id": "persistent",
+      "expect": "hold",
+      "event": {
+        "kind": "persistent",
+        "offset_m": [
+          3.7,
+          -0.7
+        ],
+        "speed_mps": 0
+      }
+    },
+    {
+      "id": "overcast",
+      "expect": "park",
+      "weather": {
+        "cloudiness": 90.0,
+        "sun_altitude_angle": 40.0
+      }
+    }
+  ]
+}

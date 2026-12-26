@@ -41,7 +41,7 @@ def profile(case, v, p):
             )
             / wheelbase_m(v)
         )
-    start = np.array([v["rear_axle_x_m"], 0, 0])
+    start = np.asarray(case.get("start", [v["rear_axle_x_m"], 0, 0]))
     target = np.array(case["goal"])
 
     def paths(z):

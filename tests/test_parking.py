@@ -1,10 +1,10 @@
 import unittest, json
 import numpy as np
 from apa.contracts import GridSpec
-from apa.decision import decide
+from apa.planning.analytic import decide
 from apa.planning.motion import advance, goal, maneuver, footprint
 from apa.planning.collision import sweep
-from apa.perception.history import accumulate
+from apa.mapping.history import accumulate
 from apa.storage import ROOT, read
 
 

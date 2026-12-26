@@ -1,0 +1,6 @@
+# Validated on Windows x64 / CPython 3.10. CARLA is optional.
+numpy==2.2.6
+opencv-python==5.0.0.93
+scipy==1.15.3
+rsplan==1.0.10
+carla==0.9.16

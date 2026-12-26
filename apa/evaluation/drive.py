@@ -1,7 +1,6 @@
 """同一条车位线的跨帧稳定性。参考标注与仿真位姿仅用于评价。"""
 import json, csv
 from dataclasses import replace
-from pathlib import Path
 import cv2
 import numpy as np
 from apa.adapters.sequence import sample_at

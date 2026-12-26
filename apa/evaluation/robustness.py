@@ -2,7 +2,6 @@
 import argparse
 from pathlib import Path
 from dataclasses import replace
-import numpy as np
 from apa.pipeline import load_frame, build, process
 from apa.evaluation.references import read
 from apa.evaluation.town05 import measure

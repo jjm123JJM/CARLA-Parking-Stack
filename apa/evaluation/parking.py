@@ -153,7 +153,7 @@ def alignment(diagnostics, seq):
 def audit(row, result, pose, refs, grid, v, p, cells):
     # 独立事后复核。按几何重叠匹配参考，避免将跟踪 ID 当作标注编号。
     from apa.evaluation.slots import iou
-    from apa.decision import decide
+    from apa.planning.analytic import decide
 
     tid = result["target_id"]
     if tid is None:

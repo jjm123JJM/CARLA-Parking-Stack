@@ -1,0 +1,28 @@
+{
+  "source": "Illustrative geometry only. Replace before simulation.",
+  "tolerance_m": 0.1,
+  "slots": [
+    {
+      "id": "R01",
+      "state": "free",
+      "corners": [
+        [
+          9,
+          2.8
+        ],
+        [
+          11.8,
+          2.8
+        ],
+        [
+          11.8,
+          8
+        ],
+        [
+          9,
+          8
+        ]
+      ]
+    }
+  ]
+}
