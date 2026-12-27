@@ -89,7 +89,27 @@ def assess(d, row, case, snap, dt):
     if outcome == "ERROR":
         checks["stopped"] = row.get("safety") == "STOPPED"
         checks["prefix"] = row["status"] == "PASS"
-    checks["controls"] = controls(log, speeds, limit["stop_mps"])
+    from apa.evaluation.evidence import GEARS
+
+    states = [
+        (e["frame"], e["state"])
+        for e in trace
+        if "action" not in e and e["state"] in GEARS
+    ]
+    moves = [(e["frame"], e["name"]) for e in events if e["name"] in GEARS]
+    checks["controls"] = controls(log, speeds, limit["stop_mps"]) and states == moves
+    if (d / "preview.json").exists():
+        preview = load(d / "preview.json")
+        candidates = load(d / "candidates.json")
+        checks["trace"] &= len(preview) == len(candidates) and all(
+            str(c["track_id"]) in preview
+            and (
+                preview[str(c["track_id"])] == c["occupancy"]
+                if c["occupancy"] != "free"
+                else preview[str(c["track_id"])] not in ("occupied", "unknown")
+            )
+            for c in candidates
+        )
     checks["target_events"] = bool(targets) == ("PLAN" in names)
     checks["commands"] = [
         (a["frame"], a["action"]) for a in actions if a["action"] in ("PAUSE", "RESUME")
@@ -99,8 +119,8 @@ def assess(d, row, case, snap, dt):
         np.array([x["pose"][:2] for x in log]) - np.array(tele["truth"])[:, :2], axis=1
     )
     row["position_peak_m"] = float(err.max())
-    # 估计误差与滤波器 sigma 分开。位姿偏差超过任务车位余量预算必须报告。
-    checks["position"] = err.max() <= limit["margin_m"]
+    # 估计误差预算独立于车身净距。
+    checks["position"] = err.max() <= limit.get("localization_m", 0.08)
     checks["health"] = all(
         r["localization"]["corner_sigma_m"]
         <= snap["parameters"]["localization"]["limit_sigma_m"]

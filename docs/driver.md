@@ -48,6 +48,7 @@ python -m apa.apps.diagnose driver --rescore
 |---|---|
 | choice / unavailable / cancel | 两个不同可选编号之间改选、全部占用拒绝、主动取消 |
 | pause / reverse_pause / panel | 前进和倒车暂停后重规划，另有隐藏画布点击联调 |
+| early_pause | 前进初段先暂停，恢复重规划之后触发横穿。核查两轮独立制动、净空和重规划，锁定同一目标 |
 | blocked_resume / repeat | 横穿时一次或两次提前恢复，障碍仍存在时保持制动 |
 | takeover / reverse_takeover / shift_takeover / stop | 前进接管、倒车接管前持续输入及人工换向、换挡中暂停再接管、倒车安全停车 |
 | fault / nav_loss | 在消息总线按发布序号丢弃主雷达第 52 至 90 条消息或第 106 条导航消息，分别验证受控停车与异常制动 |

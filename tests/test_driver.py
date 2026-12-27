@@ -192,6 +192,16 @@ class DriverTests(unittest.TestCase):
             if trial["expected"] == "ERROR":
                 self.assertTrue(load(d / "emergency.json")["confirmed"])
                 self.assertEqual(load(d / "summary.json")["status"], "ERROR")
+                evidence = load(d / "emergency.json")
+                for sample in evidence["samples"]:
+                    sample["frame"] += 500
+                with patch(
+                    "apa.evaluation.benchmark.load",
+                    side_effect=lambda p: evidence
+                    if p.name == "emergency.json"
+                    else load(p),
+                ):
+                    self.assertEqual(score()["safety"], "UNCONFIRMED")
             if (d / "plans.json").exists():
                 self.assertTrue(replay(d, snap)["reproduced"])
             if mode in ("takeover", "pause"):
@@ -216,6 +226,15 @@ class DriverTests(unittest.TestCase):
     def test_mutated_evidence(self):
         # 仅修改内存副本。核验正式入口能拒绝错误日志，包括原先提前返回的分支。
         for mode, bad in (
+            ("choice", "reverse_flags"),
+            ("choice", "missing_state"),
+            ("choice", "duplicate"),
+            ("choice", "stamp"),
+            ("choice", "speed_nan"),
+            ("choice", "negative_sigma"),
+            ("choice", "target_id"),
+            ("choice", "endpoint"),
+            ("unavailable", "preview"),
             ("pause", "late"),
             ("pause", "missing"),
             ("pause", "owner"),
@@ -232,6 +251,23 @@ class DriverTests(unittest.TestCase):
                 data = load(d / "telemetry.json")
                 log = data["log"]
                 trace = load(d / "driver.json")
+                summary = load(d / "summary.json")
+                if bad == "duplicate":
+                    summary["events"].insert(0, summary["events"][0])
+                if bad == "endpoint":
+                    summary["position_m"] = 0.001
+                if bad == "reverse_flags":
+                    for r in log:
+                        r["control"]["reverse"] = False
+                if bad == "stamp":
+                    for r in log:
+                        r["localization"]["stamp_s"] = 0
+                if bad == "negative_sigma":
+                    log[0]["localization"]["corner_sigma_m"] = -1
+                if bad == "speed_nan":
+                    log[0]["speed"] = float("nan")
+                if bad == "missing_state":
+                    trace = [e for e in trace if e["state"] != "REVERSE"]
                 if bad == "late":
                     next(e for e in trace if e.get("action") == "CONFIRM")[
                         "frame"
@@ -267,6 +303,14 @@ class DriverTests(unittest.TestCase):
                     next(r for r in log if r.get("clear_ticks") == 30)["watch_hits"] = 1
 
                 def read(p):
+                    if p.name == "summary.json":
+                        return summary
+                    if bad == "preview" and p.name == "preview.json":
+                        return {"999": "occupied"}
+                    if bad == "target_id" and p.name == "plans.json":
+                        plans = load(p)
+                        next(iter(plans.values()))["slot"]["track_id"] = 777
+                        return plans
                     if p.name == "driver.json":
                         return trace
                     if p.name == "telemetry.json":
@@ -276,9 +320,7 @@ class DriverTests(unittest.TestCase):
                 with patch("apa.evaluation.driver.load", side_effect=read), patch(
                     "apa.evaluation.benchmark.load", side_effect=read
                 ), patch("apa.evaluation.aisle.load", side_effect=read):
-                    self.assertEqual(
-                        score_run(
-                            d, load(d / "run.json"), load(d / "inputs.json"), 0.05
-                        )["status"],
-                        "FAIL",
+                    result = score_run(
+                        d, load(d / "run.json"), load(d / "inputs.json"), 0.05
                     )
+                    self.assertEqual(result["status"], "FAIL", result.get("reason"))

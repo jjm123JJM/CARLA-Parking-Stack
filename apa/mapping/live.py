@@ -19,6 +19,8 @@ class MapSnapshot:
 
 
 class Map:
+    recent_ticks = 5
+
     def __init__(self, origin, ground_gap_m=0.10):
         self.ground_gap_m = ground_gap_m
         self.origin = np.array(origin, copy=True)
@@ -37,6 +39,7 @@ class Map:
         self.risk = np.ones(self.base.shape)
         self.uncertainty = np.ones(self.base.shape)
         self.source = np.zeros_like(self.base)
+        self.cleared = np.full_like(self.recent, -1000)
         self._active = np.zeros_like(self.base, dtype=bool)
 
     def add(self, tick, pose, scan, lock=False):
@@ -54,8 +57,52 @@ class Map:
             if state == 2:
                 self.recent[y, x] = np.maximum(self.recent[y, x], tick)
 
+    def visibility(self, tick, pose, xyz, mount, minimum):
+        # 只用真实回波射线。检查水平激光束是否穿过原障碍格并在其后返回。
+        # 仅对上部横穿障碍有效，不能由此证明低矮物体或整柱空间为空。
+        y, x = np.nonzero(self.recent > -1000)
+        if not len(y):
+            return
+        xy = (
+            transform_xy(self.grid.metres(np.column_stack((x, y))), self.origin, pose)
+            - mount[:2]
+        )
+        distance = np.linalg.norm(xy, axis=1)
+        rays = xyz - mount
+        # 近平射线在整个扫描范围内保持可观测高度，缺束不插值。
+        r = np.linalg.norm(rays[:, :2], axis=1)
+        keep = (r > 0) & (rays[:, 2] <= 0) & (xyz[:, 2] >= minimum)
+        rays, r = rays[keep], r[keep]
+        if not len(r):
+            return
+        angle = np.arctan2(rays[:, 1], rays[:, 0])
+        order = angle.argsort()
+        angle, r = angle[order], r[order]
+        az = np.arctan2(xy[:, 1], xy[:, 0])
+        half = np.arctan2(self.grid.resolution_m / 2, distance)
+        lo, hi = np.searchsorted(angle, [az - half, az + half])
+        for i in np.flatnonzero(hi > lo):
+            samples = r[lo[i] : hi[i]]
+            if np.min(samples) > distance[i] + self.grid.resolution_m:
+                self.cleared[y[i], x[i]] = tick
+
+    def unconfirmed(self, region, since, tick):
+        # 同帧冲突时障碍优先，仅认可更新的、仍然新鲜的穿透观测。
+        pending = (
+            region & (self.recent >= since) & (self.recent < tick - self.recent_ticks)
+        )
+        return int(
+            np.count_nonzero(
+                pending
+                & (
+                    (self.cleared <= self.recent)
+                    | (self.cleared < tick - self.recent_ticks)
+                )
+            )
+        )
+
     def active(self, tick):
-        active = (self.recent >= tick - 5) & (self.recent <= tick)
+        active = (self.recent >= tick - self.recent_ticks) & (self.recent <= tick)
         if not np.array_equal(active, self._active):
             self._active = active.copy()
             self.version += 1

@@ -42,8 +42,8 @@ def terminal_checks(limits, speed, position, heading, margin):
     """静态专项与在线泊车共用终点阈值，额外任务条件由各自评测器提供。"""
     return dict(
         stopped=speed < limits["stop_mps"],
-        position=position < limits["position_m"],
-        heading=heading < limits["heading_deg"],
+        position=0 <= position < limits["position_m"],
+        heading=0 <= heading < limits["heading_deg"],
         margin=margin >= limits["margin_m"],
     )
 
@@ -109,6 +109,7 @@ def recovery_valid(events, log, speed, policy, dt, stop_limit):
                 if (
                     row.get("phase") != "HOLD"
                     or row.get("watch_hits") != 0
+                    or row.get("watch_unknown", 0) != 0
                     or row.get("inhibit", "missing") is not None
                     or speed[i] >= policy["hold_stop_mps"]
                 ):
@@ -148,9 +149,17 @@ def evaluate(case, s, t, inputs, dt):
         "stop_replan_park": "PLAN FORWARD CROSSING BRAKE STOP REPLAN REVERSE PARKED",
         "hold": "PLAN FORWARD BLOCK BRAKE STOP BLOCKED",
     }[expect].split()
-    order = all(k in names for k in required) and all(
-        at(a) < at(b) for a, b in zip(required, required[1:])
-    )
+    # 依次配对，避免把穿越之前的驾驶员暂停误计为对行人的响应。
+    matched = {}
+    cursor = -1
+    for name in required:
+        cursor = next(
+            (t for n, t in zip(names, times) if n == name and t > cursor), None
+        )
+        if cursor is None:
+            break
+        matched[name] = cursor
+    order = len(matched) == len(required) and names.count("PLAN") == 1
     duration = (len(log) - 1) * dt
     path = np.linalg.norm(np.diff(truth[:, :2], axis=0), axis=1)
     estimates = np.array([r["pose"] for r in log])
@@ -232,10 +241,10 @@ def evaluate(case, s, t, inputs, dt):
             prefix, log, speed, inputs["parameters"]["tracking"], dt, limits["stop_mps"]
         )
     if order and expect != "park" and not interrupted:
-        trigger = at(required[2])
-        b = at("BRAKE")
-        stop = at("STOP")
-        until = at("REPLAN") if expect != "hold" else len(log)
+        trigger = matched[required[2]]
+        b = matched["BRAKE"]
+        stop = matched["STOP"]
+        until = matched["REPLAN"] if expect != "hold" else len(log)
         metrics.update(
             brake_s=(stop - b) * dt,
             response_s=(stop - trigger) * dt,
@@ -244,7 +253,11 @@ def evaluate(case, s, t, inputs, dt):
         )
         # 12 个 50 ms 步相乘比 0.6 大一个浮点间隔，只消除这一个表示误差。
         checks.update(
-            response=speed[trigger] > limits["stop_mps"]
+            response=not any(
+                e["name"] == "PAUSE" and trigger <= e["frame"] - start <= b
+                for e in events
+            )
+            and speed[trigger] > limits["stop_mps"]
             and metrics["response_s"] <= np.nextafter(limits["max_stop_s"], np.inf),
             stationary=max(
                 log[stop]["truth_speed_mps"],
@@ -327,6 +340,10 @@ def score_run(d, entry, inputs, dt):
     try:
         case = load(d / "scenario.json")
         row.update(expect=case["expect"], map=case["scene"]["map"])
+        if not clean(load(d / "cleanup.json")):
+            raise ValueError("清理失败")
+        if case.get("reject_occupied"):
+            row["expect"] = "reject"
         if (d / "collision.json").exists():
             row["collisions"] = len(load(d / "collision.json"))
         emergency = bool(entry["error"])
@@ -339,8 +356,13 @@ def score_run(d, entry, inputs, dt):
                 stable = round(
                     p.get("driver", {}).get("stable_s", p["tracking"]["settle_s"]) / dt
                 )
+                prefix = load(d / "telemetry.json")["log"]
                 confirmed = (
-                    len(samples) >= stable
+                    bool(prefix)
+                    and bool(samples)
+                    and 1 <= samples[0]["frame"] - prefix[-1]["frame"] <= 2
+                    and all(0 <= x["speed_mps"] < np.inf for x in samples)
+                    and len(samples) >= stable
                     and all(
                         0 <= x["speed_mps"] < p["tracking"]["stop_mps"]
                         for x in samples[-stable:]
@@ -369,9 +391,6 @@ def score_run(d, entry, inputs, dt):
             emergency_safety = row["safety"]
             emergency_speed = row.get("speed_end")
 
-        cleanup = load(d / "cleanup.json")
-        if not clean(cleanup):
-            raise ValueError("清理失败")
         interactive = case.get("request", {}).get("mode") == "user"
         if interactive:
             from apa.evaluation.driver import assess as driver_assess
@@ -379,11 +398,28 @@ def score_run(d, entry, inputs, dt):
         if not plan and (not interactive or (d / "plans.json").exists()):
             raise ValueError("缺少规划记录")
         row.update(planning_ms=max(plan, default=0) * 1000, plans=len(plan))
-        row.update(
-            evaluate(
-                case, load(d / "summary.json"), load(d / "telemetry.json"), inputs, dt
-            )
+        from apa.evaluation.evidence import consistent
+
+        summary, tele = load(d / "summary.json"), load(d / "telemetry.json")
+        row.update(evaluate(case, summary, tele, inputs, dt))
+        # 新记录须逐帧提供遮挡检查；旧记录只复核当时保存的命中计数。
+        valid = consistent(
+            d,
+            load,
+            summary,
+            tele,
+            inputs["config"]["rig"],
+            dt,
+            case["limits"]["stop_mps"],
         )
+        if entry.get("visibility_required") or any(
+            "watch_unknown" in r for r in tele["log"]
+        ):
+            valid &= all(
+                type(r.get("watch_unknown")) is int and r["watch_unknown"] >= 0
+                for r in tele["log"]
+                if "watch_hits" in r
+            )
         if row["outcome"] in {
             "REPLAN_LIMIT",
             "NO_FEASIBLE_PATH",
@@ -403,6 +439,12 @@ def score_run(d, entry, inputs, dt):
             assess(d, case, row, inputs, dt)
         if interactive:
             driver_assess(d, row, case, inputs, dt)
+        if not valid:
+            row.update(status="FAIL", evidence_valid=False, reason="执行记录不一致")
+            if interactive:
+                row.update(task="FAILED", safety="UNCONFIRMED")
+            if emergency:
+                emergency_safety = "UNCONFIRMED"
         if emergency:
             # 异常时主遥测仅覆盖故障前缀，停车结论只采用独立制动序列。
             row.update(
@@ -413,7 +455,9 @@ def score_run(d, entry, inputs, dt):
                 speed_end=emergency_speed,
             )
     except Exception as exc:
-        row.update(status="ERROR", reason=str(exc))
+        row.update(status="ERROR", reason=str(exc), evidence_valid=False)
+        if entry.get("error"):
+            row["safety"] = "UNCONFIRMED"
     return row
 
 
@@ -438,12 +482,39 @@ def summarize(rows, planned):
     )
 
 
+def validate_runs(manifest):
+    ids = [e["id"] for e in manifest["runs"]]
+    repeat = manifest["repeat"]
+    expected = {
+        f"{key}_{i:02d}" for key in {k[:-3] for k in ids} for i in range(1, repeat + 1)
+    }
+    if (
+        not ids
+        or any(not re.fullmatch("[a-z][a-z0-9_]*_[0-9]{2}", k) for k in ids)
+        or len(ids) != manifest["planned"]
+        or len(set(ids)) != len(ids)
+        or set(ids) != expected
+        or manifest.get("aborted")
+        or any(e.get("clean") is not True for e in manifest["runs"])
+    ):
+        raise ValueError("批次编号重复、缺失或清理未完成")
+
+
 def report(folder):
     manifest = load(folder / "manifest.json")
+    validate_runs(manifest)
     inputs = load(folder / "inputs.json")
     if inputs.get("schema") != 1:
         raise ValueError("需要当前格式的批次，不能覆盖历史评分")
     rows = [score(folder, e, inputs, manifest["step_s"]) for e in manifest["runs"]]
+    if any(r["status"] == "ERROR" or r.get("evidence_valid") is False for r in rows):
+        raise ValueError(
+            [
+                r.get("reason")
+                for r in rows
+                if r["status"] == "ERROR" or r.get("evidence_valid") is False
+            ]
+        )
     stats = summarize(rows, manifest["planned"])
     stats["by_case"] = {
         key: summarize([r for r in rows if r["id"][:-3] == key], manifest["repeat"])

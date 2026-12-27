@@ -30,7 +30,8 @@ def validate_tracking(p):
     ):
         raise ValueError("控制参数必须为有限数值")
     if not (
-        0 <= p["steer_preview_s"] <= 0.3
+        p["margin_m"] >= 0
+        and 0 <= p["steer_preview_s"] <= 0.3
         and 0 <= p["brake_preview_s"] <= 0.3
         and 0 < p["stop_buffer_m"] < 0.05
         and 0 < p["progress_gain"] <= 1

@@ -25,15 +25,17 @@ class Intervention:
         self.st, self.cfg, self.dt = st, case["event"], dt
         self.z = case["scene"]["walker_z"]
         self.walker = None
+        self.triggered = False
 
     def trigger(self, mission, progress):
         if (
             self.cfg["kind"] == "none"
-            or self.walker is not None
+            or self.triggered
             or progress <= self.cfg["trigger_m"]
         ):
             return
         self.walker = crossing(self.st, mission.map.origin, self.cfg, self.z)
+        self.triggered = True
         self.born = mission.t
         mission.event("CROSSING" if self.cfg["kind"] == "crossing" else "BLOCK")
 

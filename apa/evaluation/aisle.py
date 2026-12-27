@@ -91,6 +91,8 @@ def assess(d, case, row, inputs, dt):
             and row["outcome"] == "NO_TARGET"
             and row["collisions"] == 0
             and row["shifts"] == 0
+            and np.max(reference_speed(t, dt)) < case["limits"]["stop_mps"]
+            and not any(r["control"].get("throttle", 0) for r in t["log"])
             and row["speed_end"] < case["limits"]["stop_mps"]
             and row["seconds"] <= case["limits"]["seconds"]
             and len(summary["events"]) == 1

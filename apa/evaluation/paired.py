@@ -2,7 +2,7 @@
 from html import escape
 import numpy as np
 from apa.contracts import GridSpec
-from apa.evaluation.benchmark import load, score, summarize
+from apa.evaluation.benchmark import load, score, summarize, validate_runs
 from apa.evaluation.slots import iou
 
 from apa.localization import rot
@@ -123,6 +123,8 @@ def replay(folder, inputs, cfg):
 
 def compare(base, robust):
     a, b = [load(d / "manifest.json") for d in (base, robust)]
+    validate_runs(a)
+    validate_runs(b)
     for key in ("suite", "server", "client", "version", "step_s", "planned", "repeat"):
         if a[key] != b[key]:
             raise ValueError(key)

@@ -13,7 +13,7 @@ from apa.runtime.runner import (
     DEFAULT_RIG,
     batch_name,
 )
-import traceback
+from apa.runtime.keyframes import provenance
 from apa.scenarios.catalog import expand, check_name
 from apa.storage import ROOT, experiment, write_json
 from apa.evaluation.benchmark import report
@@ -38,13 +38,19 @@ def main():
         target = target.with_name(target.name + "-robust")
     target = target.with_name(target.name + suffix)
     if args.rescore:
-        return report(target)
+        from apa.storage import refresh
+
+        with refresh(target) as out:
+            report(out)
+        return
     cases = expand(args.suite)
     if args.list:
         print(json.dumps(cases, ensure_ascii=False, indent=2))
         return
     if not 1 <= args.repeat <= 20:
         parser.error("重复次数应为1到20")
+    if args.suite == "driver":
+        parser.error("驾驶员交互请使用 python -m apa.apps.diagnose driver")
     first = next(iter(cases.values()))
     snapshot = inputs(first, args.variant, rig=args.rig, localization=args.localization)
     c = connect(first)
@@ -59,12 +65,11 @@ def main():
             suite=args.suite,
             server=c.get_server_version(),
             client=c.get_client_version(),
+            provenance=provenance(),
             runs=[],
         )
         if args.collect:
-            from apa.runtime.keyframes import provenance
-
-            manifest["collection"] = provenance()
+            manifest["collection"] = manifest["provenance"]
         for key, case in cases.items():
             for i in range(args.repeat):
                 run_id = f"{key}_{i+1:02d}"
@@ -76,21 +81,9 @@ def main():
                 write_json(out / "manifest.json", manifest)
                 print("END", entry, flush=True)
                 if not entry["clean"]:
-                    manifest["aborted"] = run_id
-                    write_json(out / "manifest.json", manifest)
-                    break
-            if "aborted" in manifest:
-                break
-        try:
-            report(out)
-        except Exception:
-            traceback.print_exc()
-            manifest["report_error"] = True
-            write_json(out / "manifest.json", manifest)
-    if manifest.get("aborted"):
-        raise RuntimeError(manifest["aborted"])
-    if manifest.get("report_error"):
-        raise RuntimeError("report failed")
+                    raise RuntimeError(f"{run_id} 清理失败，取消发布")
+        # 上下文正常退出才会发布，异常必须在此边界内传播。
+        report(out)
 
 
 if __name__ == "__main__":

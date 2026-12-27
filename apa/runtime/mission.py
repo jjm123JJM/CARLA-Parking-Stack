@@ -96,7 +96,12 @@ class Mission:
         if self.map is None:
             self.buffer.scan(t, pose, xyz)
         else:
-            self.map.add(t, pose, returns(xyz, self.vehicle, self.params["occupancy"]))
+            cfg = self.params["occupancy"]
+            self.map.add(t, pose, returns(xyz, self.vehicle, cfg))
+            if self.phase in ("BRAKE", "HOLD"):
+                self.map.visibility(
+                    t, pose, xyz, cfg["lidar"]["mount_m"], cfg["obstacle_min_m"]
+                )
 
     def sensors_ready(self):
         self.inhibit = inhibit_reason(self.bus, self.params)

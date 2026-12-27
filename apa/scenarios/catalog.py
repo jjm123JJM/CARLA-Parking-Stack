@@ -123,7 +123,7 @@ def validate(case):
         number(x, lo, hi)
     exact(
         case["limits"],
-        "seconds position_m heading_deg margin_m stop_mps max_stop_s min_hold_s",
+        "seconds position_m heading_deg margin_m localization_m stop_mps max_stop_s min_hold_s",
     )
     for x in case["limits"].values():
         number(x, 0, 600)

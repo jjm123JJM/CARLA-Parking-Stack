@@ -2,6 +2,7 @@
 from collections import Counter, deque, defaultdict
 from dataclasses import dataclass
 import random
+from math import isfinite
 
 
 @dataclass(frozen=True)
@@ -37,7 +38,11 @@ class Bus:
         self.seq = Counter()
         self.stats = Counter()
         self.clock = -1.0
-        if cfg["capacity"] < 1 or cfg["plan_ttl_s"] <= 0:
+        if (
+            type(cfg["capacity"]) is not int
+            or cfg["capacity"] < 1
+            or not 0 < cfg["plan_ttl_s"] < float("inf")
+        ):
             raise ValueError("无效缓存或规划有效期")
         for c in cfg["channels"].values():
             if "drop_sequences" in c:
@@ -50,7 +55,10 @@ class Bus:
                 ):
                     raise ValueError("通道中断序号无效")
             if (
-                not 0 <= c["loss"] <= 1
+                not all(
+                    isfinite(c[k]) for k in ("loss", "delay_s", "jitter_s", "ttl_s")
+                )
+                or not 0 <= c["loss"] <= 1
                 or min(c["jitter_s"], c["delay_s"]) < 0
                 or c["ttl_s"] <= 0
             ):

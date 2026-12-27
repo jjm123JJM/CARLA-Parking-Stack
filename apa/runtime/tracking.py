@@ -100,7 +100,7 @@ class Tracker:
                     raise RuntimeError("跟踪超限")
                 if settled(cmd, self.p):
                     break
-                if not attempt and not j:
+                if not j and not self.reverse:
                     m.intervention.trigger(m, cmd.state.progress)
                 self.step(**cmd.actuation)
                 m.record.log[-1].update(
@@ -127,6 +127,12 @@ class Tracker:
         clear = 0
         stopped_at = None
         waiting = paused = 0
+        # 与驾驶员模式一致，传感器失效后锁存原因，链路恢复不能自行重新起步。
+        fault = m.inhibit if m.inhibit != "NEAR_OBSTACLE" else None
+        stable = 0
+        # 保留制动前后曾命中的区域。短期回波过期本身不构成清空证据。
+        region = mask | (self.watch & self.novel)
+        since = m.t - m.map.recent_ticks
         while waiting < ticks(self.p, "hold_s"):
             if m.driver:
                 was = m.driver.paused
@@ -155,21 +161,32 @@ class Tracker:
             if m.driver and not ready and m.inhibit != "NEAR_OBSTACLE":
                 m.record.log[-1]["inhibit"] = m.inhibit
                 raise Interrupt(m.inhibit)
-            hits = int(
-                np.count_nonzero((mask | (self.watch & self.novel)) & m.map.active(m.t))
-            )
+            if not ready and m.inhibit != "NEAR_OBSTACLE":
+                fault = m.inhibit
+            if fault:
+                m.inhibit = fault
+                ready = False
+            hits = int(np.count_nonzero(region & m.map.active(m.t)))
+            unknown = m.map.unconfirmed(region, since, m.t)
             # 等待时间从停车后下一完整周期开始，任何故障、移动或障碍均重新计数。
             ok = (
                 ready
                 and not hits
+                and not unknown
                 and m.speed < self.p["hold_stop_mps"]
                 and stopped_at is not None
                 and stopped_at < m.t
             )
             clear = clear + 1 if ok else 0
             m.record.log[-1].update(
-                watch_hits=hits, inhibit=m.inhibit, clear_ticks=clear
+                watch_hits=hits,
+                watch_unknown=unknown,
+                inhibit=m.inhibit,
+                clear_ticks=clear,
             )
+            stable = stable + 1 if fault and m.speed < self.p["stop_mps"] else 0
+            if stable >= ticks(self.p, "settle_s"):
+                return False
             if m.driver:
                 m.driver.clear = clear
                 if m.driver.paused:

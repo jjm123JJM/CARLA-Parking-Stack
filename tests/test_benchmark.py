@@ -188,6 +188,7 @@ class BenchmarkTests(unittest.TestCase):
         events[-1]["frame"] = 68
         for field, bad in (
             ("watch_hits", 1),
+            ("watch_unknown", 1),
             ("inhibit", "SENSOR_TIMEOUT"),
             ("phase", "FORWARD"),
         ):
@@ -198,6 +199,17 @@ class BenchmarkTests(unittest.TestCase):
         speed[20] = 0.0
         p["max_replans"] = 1
         self.assertFalse(valid())
+
+    def test_batch_ids(self):
+        from apa.evaluation.benchmark import validate_runs
+
+        for ids in (["a_01", "a_01"], ["a_01"], ["a_01", "a_03"]):
+            with self.assertRaises(ValueError):
+                validate_runs(
+                    dict(
+                        planned=2, repeat=2, runs=[dict(id=k, clean=True) for k in ids]
+                    )
+                )
 
     def test_denominator(self):
         stats = summarize(

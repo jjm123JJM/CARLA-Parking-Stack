@@ -117,7 +117,7 @@ class RobustTest(unittest.TestCase):
                             planned=1,
                             repeat=1,
                             variant=d.name,
-                            runs=[dict(id="x_01", wall_s=1, error="error")],
+                            runs=[dict(id="x_01", wall_s=1, error="error", clean=True)],
                         )
                     )
                 )

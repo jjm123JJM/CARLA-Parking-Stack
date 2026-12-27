@@ -34,6 +34,29 @@ class ArchitectureTests(unittest.TestCase):
         robust["parameters"].pop("robust")
         self.assertEqual(baseline, robust)
 
+    def test_reject_unsafe_inputs(self):
+        from apa.storage import read
+
+        for file, key, value in [
+            ("parking", "margin_m", -1),
+            ("parking", "radii_m", []),
+            ("tracking", "margin_m", -0.4),
+            ("search", "history_frames", 0),
+            ("transport", "plan_ttl_s", float("nan")),
+        ]:
+
+            def bad(p):
+                if p.stem != file:
+                    return read(p)
+                data = json.loads(read(p))
+                data[key] = value
+                return json.dumps(data)
+
+            with self.subTest(key=key), patch(
+                "apa.runtime.runner.read", side_effect=bad
+            ), self.assertRaises(ValueError):
+                inputs(expand()["clear"], DEFAULT)
+
     def test_profiles_and_directories(self):
         from apa.runtime.runner import batch_name, RIGS, DEFAULT_RIG
         from apa.apps import compare_benchmarks
@@ -56,7 +79,7 @@ class ArchitectureTests(unittest.TestCase):
 
         root = Path("results/benchmarks/coverage-production-robust")
         if not (root / "inputs.json").exists():
-            self.skipTest("无本地融合批次")
+            self.fail("指定了强制回放但缺少本地融合批次")
         snap = json.loads((root / "inputs.json").read_text(encoding="utf8"))
         pairs = replay(root / "partial_01", snap, snap["parameters"]["robust"])
         self.assertTrue(any(x.get("robust_iou", 0) >= 0.65 for x in pairs))

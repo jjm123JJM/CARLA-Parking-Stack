@@ -38,6 +38,23 @@ class Fusion(unittest.TestCase):
         classify([self.slot], self.m, self.p["occupancy"])
         return self.slot["occupancy"]
 
+    def test_occlusion_requires_positive_clearance(self):
+        from apa.mapping.live import Map
+
+        m = Map([0.0, 0.0, 0.0])
+        m.recent[120, 200] = 100
+        region = m.recent == 100
+        mount = [0.0, 0.0, 1.58]
+
+        def check(t, xyz):
+            m.visibility(t, m.origin, np.array(xyz, float), mount, 0.14)
+            return m.unconfirmed(region, 95, t)
+
+        self.assertEqual(check(106, [[2, 0.01, 1.5]]), 1)
+        self.assertEqual(check(107, [[8, 3, 1.4]]), 1)
+        self.assertEqual(check(108, [[8, 0.05, 1.4]]), 0)
+        self.assertEqual(m.unconfirmed(region, 95, 115), 1)
+
     def test_missing(self):
         self.valid[:] = False
         self.assertEqual(self.run_map(), "unknown")

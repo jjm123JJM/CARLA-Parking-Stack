@@ -45,7 +45,7 @@ def save_image(path, data):
 def managed(target):
     file = target / MANIFEST
     if file.exists():
-        return set(json.loads(read(file))["files"]) | STALE | {MANIFEST}
+        return set(json.loads(read(file))["files"]) | {MANIFEST}
     # 兼容首次迁移前的标准产物，只认约定文件名。
     if not (target / "capture.json").exists():
         return set()
@@ -104,20 +104,25 @@ def experiment(target, *, source=None):
                 if (source / name).is_file():
                     shutil.copy2(source / name, work / name)
         yield work
-        files = sorted(p.name for p in work.iterdir())
+        # 清单只登记本次生成的文件。旧版目录条目不能证明其子文件的归属。
+        files = sorted(
+            p.relative_to(work).as_posix() for p in work.rglob("*") if p.is_file()
+        )
         if not files:
             raise ValueError("实验没有输出")
         old = managed(target)
         if target.exists():
-            for p in target.iterdir():
-                if p.name in old:
+            for p in target.rglob("*"):
+                rel = p.relative_to(target)
+                if p.is_symlink() or p.resolve() != p.absolute():
+                    raise ValueError(f"拒绝跟随链接 {p}")
+                if p.is_dir() or rel.as_posix() in old:
                     continue
-                if p.name in files or p.is_symlink():
-                    raise ValueError(f"拒绝覆盖用户文件 {p}")
-                if p.is_dir():
-                    shutil.copytree(p, work / p.name, symlinks=True)
-                else:
-                    shutil.copy2(p, work / p.name)
+                dest = work / rel
+                if dest.exists():
+                    raise ValueError(f"拒绝覆盖未登记文件 {p}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, dest)
         report = work / "fusion_report.json"
         identifier = (
             json.loads(read(report))["result_id"] if report.exists() else uuid4().hex
@@ -144,3 +149,22 @@ def experiment(target, *, source=None):
             ):
                 raise RuntimeError("异常发布路径")
             shutil.rmtree(previous)
+
+
+@contextmanager
+def refresh(target):
+    """在隔离副本重算，渲染异常时保留完整的旧报告。"""
+    target = Path(target).absolute()
+    with experiment(target) as out:
+        for name in json.loads(read(target / MANIFEST))["files"]:
+            src = target / name
+            if (
+                not src.is_file()
+                or not src.resolve().is_relative_to(target)
+                or src.absolute() != src.resolve()
+            ):
+                raise ValueError(f"清单路径无效或尚未登记到文件 {name}")
+            dest = out / src.relative_to(target)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+        yield out

@@ -63,7 +63,32 @@ def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
         raise ValueError("当前规划器要求 20 cm 和 5 cm 两级网格")
     t = params["tracking"]
     validate_tracking(t)
+    from apa.runtime.transport import Bus
+
+    Bus(params["transport"])
     policy = params["parking"]
+    search = params["search"]
+    if not (
+        all(
+            type(search[k]) is int and search[k] > 0
+            for k in ("history_frames", "expansions", "shot_interval")
+        )
+        and isinstance(policy["radii_m"], list)
+        and policy["radii_m"]
+        and all(
+            type(x) in (int, float) and 0 < x < float("inf")
+            for x in [
+                *policy["radii_m"],
+                policy["sample_m"],
+                search["primitive_m"],
+                search["xy_bin_m"],
+                search["yaw_bin_deg"],
+            ]
+        )
+        and type(policy["margin_m"]) in (int, float)
+        and 0 <= policy["margin_m"] < float("inf")
+    ):
+        raise ValueError("无效车身余量、搜索半径、步长或历史帧数")
     if not (
         0 <= policy["risk_margin_m"] <= 0.2
         and 0 <= policy["risk_weight_m"] < float("inf")
@@ -79,6 +104,7 @@ def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
             stop_mps=params["tracking"]["stop_mps"],
             response_s=case["limits"]["max_stop_s"],
         )
+    json.dumps(params, allow_nan=False)
     return dict(
         **(
             {"evaluation_slots": record("maps", "town05_aisle_labels")["slots"]}
@@ -113,7 +139,7 @@ def execute(client, folder, key, case, snapshot, *, collect=False, panel=None):
     from apa.adapters.crossing import Intervention
     from apa.adapters.live import Live
 
-    entry = dict(id=key, error=None)
+    entry = dict(id=key, error=None, visibility_required=True)
     write_json(folder / "scenario.json", case)
     before = time.perf_counter()
     try:
@@ -207,17 +233,46 @@ def execute(client, folder, key, case, snapshot, *, collect=False, panel=None):
     return entry
 
 
-def run_single(client, target, suite, key, case, snapshot, variant, *, panel=None):
+def run_single(
+    client,
+    target,
+    suite,
+    key,
+    case,
+    snapshot,
+    variant,
+    *,
+    panel=None,
+    expected_fault=False,
+):
+    from apa.runtime.keyframes import provenance
     from apa.storage import experiment
     from apa.evaluation.benchmark import score_run
 
     with experiment(target) as out:
+        source = provenance()
         write_json(out / "inputs.json", snapshot)
         entry = execute(client, out, key + "_01", case, snapshot, panel=panel)
         write_json(
-            out / "run.json", dict(entry, variant=variant, suite=suite, step_s=STEP)
+            out / "run.json",
+            dict(entry, provenance=source, variant=variant, suite=suite, step_s=STEP),
         )
         result = score_run(out, entry, snapshot, STEP)
+        if (
+            not entry["clean"]
+            or result.get("evidence_valid") is False
+            or (
+                result["status"] == "ERROR"
+                and not (
+                    expected_fault
+                    and entry["error"]
+                    and result.get("safety") == "STOPPED"
+                    and result.get("driver_checks")
+                    and all(result["driver_checks"].values())
+                )
+            )
+        ):
+            raise RuntimeError(result.get("reason") or "记录不完整，取消发布")
         write_json(out / "score.json", result)
         print(result, flush=True)
     return result

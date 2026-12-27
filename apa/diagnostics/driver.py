@@ -35,6 +35,14 @@ class Script:
                     ),
                 )
             return Input("CONFIRM", v.selected)
+        if (
+            self.mode == "early_pause"
+            and not self.sent
+            and v.state == "FORWARD"
+            and age >= 6
+        ):
+            self.sent = True
+            return Input("PAUSE")
         if self.mode == "shift_takeover":
             if v.state == "SHIFT" and age >= 4:
                 return Input("PAUSE")
@@ -126,7 +134,7 @@ def panel_trial():
 def trial(name, panel):
     suite, key = (
         ("obstruction", "crossing")
-        if name in ("blocked_resume", "repeat")
+        if name in ("blocked_resume", "repeat", "early_pause")
         else ("driver", name)
         if name in ("choice", "unavailable")
         else ("nearfield", "stationary")
@@ -154,6 +162,7 @@ def trial(name, panel):
         snap,
         "robust",
         panel=panel,
+        expected_fault=name == "nav_loss",
     )
 
 
@@ -170,6 +179,7 @@ EXPECTED = {
     "reverse_pause": "PARKED",
     "reverse_takeover": "TAKEN_OVER",
     "repeat": "PARKED",
+    "early_pause": "PARKED",
     "fault": "SENSOR_TIMEOUT",
     "nav_loss": "ERROR",
 }
@@ -178,6 +188,8 @@ EXPECTED = {
 def check_trial(d, name, row):
     from apa.evaluation.benchmark import load
 
+    if row.get("evidence_valid") is False or not row.get("driver_checks"):
+        return False
     expected = EXPECTED[name]
     if name == "nav_loss":
         return (
@@ -245,12 +257,20 @@ def check_trial(d, name, row):
                 for e in resume
             ):
                 return False
+        if name == "early_pause":
+            names = [e["name"] for e in load(d / "summary.json")["events"]]
+            if (
+                names.count("CROSSING") != 1
+                or names.count("REPLAN") != 2
+                or not names.index("REPLAN") < names.index("CROSSING")
+            ):
+                return False
         if name == "reverse_pause" and not any(
             e["state"] == "REVERSE" and e["action"] == "PAUSE" for e in actions
         ):
             return False
         return (
-            row["replans"] == 1
+            row["replans"] == (2 if name == "early_pause" else 1)
             and len(resume) == (2 if name == "repeat" else 1)
             and row["driver_checks"].get("resumed", False)
         )
@@ -267,14 +287,25 @@ def report():
             continue
         entry = load(d / "run.json")
         row = score_run(d, entry, load(d / "inputs.json"), entry["step_s"])
-        write_json(d / "score.json", row)
+        if row.get("evidence_valid") is False or (
+            row["status"] == "ERROR" and not row.get("driver_checks")
+        ):
+            raise ValueError(f"{name} 记录无效，保留原报告")
         results[name] = dict(
+            session=entry.get("session"),
+            provenance=entry.get("provenance"),
             expected=expected,
             source="canvas" if name == "panel" else "commands",
             passed=check_trial(d, name, row),
             score=row,
         )
-    with experiment(ROOT / "results/diagnostics/driver") as out:
+    target = ROOT / "results/diagnostics/driver"
+    if not results or (
+        (target / "report.json").exists()
+        and set(load(target / "report.json")) - results.keys()
+    ):
+        raise ValueError("驾驶员专项记录不完整，保留原报告")
+    with experiment(target) as out:
         write_json(out / "report.json", results)
     return results
 

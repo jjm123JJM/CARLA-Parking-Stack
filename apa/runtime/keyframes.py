@@ -83,7 +83,14 @@ def provenance():
 
     try:
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        dirty = bool(
+            subprocess.check_output(
+                ["git", "status", "--porcelain", "--", "apa", "config", "scenarios"],
+                text=True,
+            ).strip()
+        )
     except (OSError, subprocess.CalledProcessError):
+        dirty = None
         head = None
     # 记录实际代码摘要，不能仅靠 HEAD 标识尚未提交的采集修改。
     digest = hashlib.sha256()
@@ -93,6 +100,7 @@ def provenance():
             digest.update(path.read_bytes())
     return dict(
         head=head,
+        dirty=dirty,
         source_sha256=digest.hexdigest(),
         python=platform.python_version(),
         platform=platform.platform(),
