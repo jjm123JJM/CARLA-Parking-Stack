@@ -82,7 +82,14 @@ class BenchmarkTests(unittest.TestCase):
             localization_p95_m=0,
         )
         log = [
-            dict(frame=i, speed=0.6 if i == 2 or (roll and i == 100) else 0.0)
+            dict(
+                frame=i,
+                pose=[0.1, 0, 0],
+                speed=0.0,
+                truth_speed_mps=0.6
+                if (i == 2 and key != "clear") or (roll and i == 100)
+                else 0.0,
+            )
             for i in range(events[-1]["frame"] + 1)
         ]
         truth = np.zeros((len(log), 3))
@@ -109,6 +116,13 @@ class BenchmarkTests(unittest.TestCase):
             )["status"],
             "PASS",
         )
+
+    def test_independent_stop_and_position(self):
+        seq = "PLAN REVERSE PARKED"
+        r = self.run_case("clear", seq, shift=0.01)
+        self.assertEqual(r["status"], "FAIL")
+        self.assertAlmostEqual(r["localization_p95_m"], 0.1)
+        self.assertGreaterEqual(r["speed_end"], 0.19)
 
     def test_denominator(self):
         stats = summarize(

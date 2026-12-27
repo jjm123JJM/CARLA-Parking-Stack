@@ -43,9 +43,9 @@ class ArchitectureTests(unittest.TestCase):
             self.assertEqual(app.DEFAULT_RIG, DEFAULT_RIG)
             self.assertEqual(app.RIGS, RIGS)
         for suite in ("native", "nearfield", "coverage", "visibility"):
-            self.assertEqual(len({batch_name(suite, r) for r in RIGS}), 4)
-        self.assertEqual(batch_name("native", "roof"), "native")
-        self.assertEqual(batch_name("nearfield", "dense"), "nearfield")
+            self.assertEqual(
+                [batch_name(suite, r) for r in RIGS], [suite + "-production"]
+            )
         with self.assertRaises(ValueError):
             batch_name("native", "invalid")
         self.assertTrue(expand("visibility")["white_occupied"]["reject_occupied"])
@@ -66,6 +66,7 @@ class ArchitectureTests(unittest.TestCase):
         files = [p for root in roots for p in root.glob("*.py")] + [
             Path("apa/control.py"),
             Path("apa/localization.py"),
+            Path("apa/odometry.py"),
         ]
         for path in files:
             tree = ast.parse(path.read_text(encoding="utf8"))
@@ -173,75 +174,25 @@ class ArchitectureTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("APA_REQUIRE_REPLAY") == "1", "按需核验原始记录")
     def test_snapshot_replay(self):
         # 干净仓库不分发仿真产物。本地有观测时还要核查配置快照、初次规划及评分。
-        from apa.evaluation.benchmark import load, score
-        import numpy as np
+        from apa.evaluation.benchmark import load, score_run
+        from apa.diagnostics.aisle import replay
+        from apa.runtime.runner import STEP
 
-        root = Path("results/benchmarks")
-        cases = expand("native")
-        paired = None
-        for variant in ("native", "native-robust"):
-            d = root / variant
+        runs = list(Path("results/trials").glob("wheel-*"))
+        self.assertTrue(runs)
+        for d in runs:
             snap = load(d / "inputs.json")
-            p = snap["parameters"]
-            manifest = load(d / "manifest.json")
-            rows = load(d / "scores.json")["runs"]
-            scores = {r["id"]: r for r in rows}
-            # 按需核查原始记录的配对关系。
-            from apa.runtime.runner import STEP
-
-            mode = "baseline" if variant == "native" else "robust"
-            self.assertEqual(manifest["suite"], "native")
-            self.assertEqual(manifest.get("variant", "baseline"), mode)
-            self.assertEqual(manifest["step_s"], STEP)
-            repeat = manifest["repeat"]
-            self.assertIn(repeat, range(1, 21))
-            identity = (repeat, manifest["server"], manifest["client"])
-            if paired is None:
-                paired = identity
-            self.assertEqual(identity, paired)
-            expected = {
-                f"{name}_{i:02d}": case
-                for name, case in cases.items()
-                for i in range(1, repeat + 1)
-            }
-            self.assertEqual(manifest["planned"], len(expected))
-            for records in (manifest["runs"], rows):
-                self.assertCountEqual([r["id"] for r in records], list(expected))
+            entry = load(d / "run.json")
+            self.assertEqual(entry["step_s"], STEP)
             self.assertEqual(snap["parameters"]["tracking"]["dt"], STEP)
             self.assertEqual(snap["config"]["rig"]["step_s"], STEP)
-            for entry in manifest["runs"]:
-                with self.subTest(variant=variant, run=entry["id"]):
-                    f = d / entry["id"]
-                    result = score(d, entry, snap, manifest["step_s"])
-                    saved = scores[entry["id"]]
-                    self.assertEqual(result["status"], saved["status"])
-                    self.assertEqual(load(f / "scenario.json"), expected[entry["id"]])
-                    self.assertIsNone(entry["error"])
-                    self.assertEqual(result["outcome"], saved["outcome"])
-                    self.assertEqual(result["collisions"], 0)
-                    self.assertIn(result["status"], ("PASS", "FAIL"), result)
-                    print(variant, entry["id"], result["status"], result["outcome"])
-                    if entry["error"]:
-                        continue
-                    with np.load(f / "views.npz") as a:
-                        rows = load(f / "slots.json")
-                        slots, _ = estimate(
-                            rows,
-                            list(zip(a["bgr"], a["valid"], strict=True)),
-                            GridSpec(**snap["config"]["fusion"]["grid"]),
-                            p,
-                        )
-                    # 历史记录只核对当时的感知与决策证据，不要求升级后重选相同车位。
-                    self.assertEqual(slots, load(f / "candidates.json"))
-                    reasons = load(f / "decisions.json")[0]
-                    events = load(f / "summary.json")["events"]
-                    if events[0]["name"] == "PLAN":
-                        key = events[1]["name"].removeprefix("TARGET_")
-                        self.assertEqual(reasons[key], "ok")
-                        self.assertIn(
-                            int(key),
-                            [s["track_id"] for s in slots if s["occupancy"] == "free"],
-                        )
-                    else:
-                        self.assertEqual(events[0]["name"], "NO_TARGET")
-                        self.assertNotIn("ok", reasons.values())
+            self.assertEqual(snap["schema"], 1)
+            self.assertTrue(load(d / "candidates.json"))
+            self.assertTrue(replay(d, snap)["reproduced"], d.name)
+            result = score_run(d, entry, snap, STEP)
+            self.assertNotEqual(result["status"], "ERROR", result)
+            self.assertEqual(result, load(d / "score.json"))
+            self.assertEqual(
+                len(load(d / "telemetry.json")["log"]),
+                load(d / "summary.json")["frames"],
+            )

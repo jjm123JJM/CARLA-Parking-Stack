@@ -1,4 +1,4 @@
-"""专项诊断。旧命令 python -m apa.apps.NAME 对应 diagnose NAME。"""
+"""专项诊断。用 diagnose NAME 运行指定工具。"""
 import argparse
 from importlib import import_module
 
@@ -15,12 +15,10 @@ TOOLS = (
     "parking",
     "compare",
     "turning",
+    "wheels",
     "closed_loop",
-    "field",
-    "baseline",
     "aisle",
     "feasibility",
-    "nearfield",
 )
 
 

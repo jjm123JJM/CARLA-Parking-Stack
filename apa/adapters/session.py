@@ -31,7 +31,11 @@ class Session:
 
 
 @contextmanager
-def session(folder=None, scene=None, step=0.05, client=None):
+def session(folder=None, scene=None, step=0.05, client=None, *, substeps=None):
+    if substeps is not None and (
+        type(substeps) is not int or not 1 <= substeps <= 16 or not step
+    ):
+        raise ValueError("物理子步数必须为 1 到 16")
     if client is None:
         import carla
 
@@ -66,6 +70,11 @@ def session(folder=None, scene=None, step=0.05, client=None):
             options = world.get_settings()
             options.synchronous_mode = True
             options.fixed_delta_seconds = step
+            if substeps is not None:
+                # 保持传感器与控制周期不变，仅细化物理积分。
+                options.substepping = True
+                options.max_substeps = substeps
+                options.max_substep_delta_time = step / substeps
             world.apply_settings(options)
         yield state
     finally:
@@ -94,6 +103,9 @@ def session(folder=None, scene=None, step=0.05, client=None):
         cleanup["settings_restored"] = (
             current.synchronous_mode == original.synchronous_mode
             and current.fixed_delta_seconds == original.fixed_delta_seconds
+            and current.substepping == original.substepping
+            and current.max_substeps == original.max_substeps
+            and current.max_substep_delta_time == original.max_substep_delta_time
         )
         deadline = time.monotonic() + 10
         while state.actors and time.monotonic() < deadline:

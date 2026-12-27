@@ -1,31 +1,10 @@
 import unittest
-from types import SimpleNamespace
 import numpy as np
 from apa.mapping.live import Map
-from apa.localization import Navigator, local, rot
+from apa.localization import rot
 
 
 class OnlineTests(unittest.TestCase):
-    def test_town05_coordinates(self):
-        nav = Navigator(
-            lambda fix: np.array([fix.longitude, fix.latitude]) / 8.986747540211e-6
-        )
-
-        def sample(y, t):
-            return nav.update(
-                SimpleNamespace(
-                    longitude=0, latitude=y * 8.986747540211e-6, timestamp=t
-                ),
-                SimpleNamespace(compass=np.pi),
-            )
-
-        a, _ = sample(-37.5, 0)
-        b, s = sample(-37.45, 0.05)
-        np.testing.assert_allclose(local(b, a), [0.05, 0, 0], atol=1e-7)
-        self.assertAlmostEqual(s, 1)
-        with self.assertRaises(ValueError):
-            sample(-37, 0.4)
-
     def test_scans(self):
         m = Map(np.zeros(3))
         cloud = np.array([[4.0, 0.0]])

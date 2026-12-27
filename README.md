@@ -2,7 +2,7 @@
 
 [V1.0 主线传感器与消息时序](docs/sensors.md) · 默认使用前向主雷达与 12 颗超声波。[局部多传感器融合与风险规划](docs/fusion.md)已通过 Town05 三个泊入与两个拒绝用例。下方演示沿用原全向雷达。
 
-[静止启动与可选近场补盲](docs/nearfield.md)
+[静止启动与近场观测](docs/nearfield.md)
 
 
 [驾驶员停车后选位、地图观测覆盖和可行域实验](docs/activation.md)
@@ -14,7 +14,7 @@
 
 ![Town05 横穿场景，左侧为仿真录像，右侧为状态与规划地图](docs/assets/parking_demo.gif)
 
-上图来自 Town05_Opt 的一次独立横穿实验，约 4 倍速。左侧俯视相机只负责录像。右侧显示搜位和跟踪状态。完整日志及原始视频留在本地。
+上图来自 Town05_Opt 的一次独立横穿实验，约 4 倍速。左侧俯视相机只负责录像。右侧显示搜位和跟踪状态。该演示仅用于说明流程。
 
 ## 系统如何工作
 
@@ -23,7 +23,7 @@
 | 环节 | 当前实现 | 代码 |
 | --- | --- | --- |
 | 搜位 | 四路针孔相机 IPM 环视、标线提取、跨帧跟踪、激光占用判断 | [感知装配](apa/runtime/observations.py) |
-| 定位与建图 | GNSS、IMU 航向与局部激光栅格，保留近期障碍 | [定位](apa/localization.py) · [地图](apa/mapping/live.py) |
+| 定位与建图 | 轮速、转角、IMU 与可退化 GNSS 融合，局部概率栅格 | [定位](docs/localization.md) · [地图](apa/mapping/live.py) |
 | 选位与规划 | 边界风险缓冲、Hybrid A*、Reeds–Shepp、路径平滑和扫掠复核 | [规划器](apa/planning/online.py) |
 | 跟踪与重规划 | 分挡速度曲线、Pure Pursuit 反馈、受阻制动与等待 | [跟踪](apa/runtime/tracking.py) |
 | 评价 | 独立参考车位、目标偏差、碰撞、响应时间和任务终态 | [评分](apa/evaluation/benchmark.py) |
@@ -69,25 +69,25 @@ python -m pip install -c requirements/constraints-py310.txt -e ".[simulation]"
 python -m apa.apps.online
 ```
 
-默认运行 native / crossing / robust，历史演示使用 --rig roof。可选 `--case overcast` 或 `--variant baseline`。按需切换 Town05_Opt，结束时保留地图并恢复天气和时钟。查看 `results/online/score.json` 和 `online.mp4`。非 PASS 返回非零状态。异常后核对运行记录，避免误读上次结果。
+默认运行 native / crossing / robust。可选 `--case overcast` 或 `--variant baseline`。按需切换 Town05_Opt，结束时保留地图并恢复天气和时钟。查看 `results/online/score.json` 和 `online.mp4`。非 PASS 返回非零状态。异常后核对运行记录，避免误读上次结果。
 
 ### 批量复现
 
 ```powershell
-python -m apa.apps.benchmark --suite native --variant baseline --repeat 3 --collect --rig roof
-python -m apa.apps.benchmark --suite native --variant robust --repeat 3 --collect --rig roof
-python -m apa.apps.compare_benchmarks --suite native --rig roof
+python -m apa.apps.benchmark --suite native --variant baseline --repeat 3
+python -m apa.apps.benchmark --suite native --variant robust --repeat 3
+python -m apa.apps.compare_benchmarks --suite native
 ```
 
-前两条运行 CARLA，第三条离线生成 `results/benchmarks/native-comparison/report.html`。已有固定采集基准时，在线重跑写入 results/trials，第三条应追加 --trials 对比本次结果，原始数据及索引保持不变。完整四批与离线重建见下方开发集说明。查看逐项失败和错误，命令结束不保证所有场景通过。[套件、重复运行与重新评分](docs/benchmark.md) · [按需核查历史记录](CONTRIBUTING.md)
+前两条运行 CARLA，第三条生成 `results/benchmarks/native-production-comparison/report.html`。相同条件重跑更新对应结果。按需使用 [场景库](docs/benchmark.md) 和 [回放测试](CONTRIBUTING.md)。
 
-[多场景开发集、传感器与定位压力测试](docs/field.md) · [起点偏移套件](scenarios/suites/offsets.json)
+[历史实验取舍](docs/field.md) · [起点偏移套件](scenarios/suites/offsets.json)
 
 ## 工程边界与路线
 
 - `apa/` 放正式实现，`config/` 放车辆和算法参数，`scenarios/` 放任务与独立标注，`tests/` 放回归，`docs/` 放技术说明。
-- 当前只验证了平坦直行通道的垂直泊入，采用理想化定位和同步仿真。重规划锁定已选车位，持续更新激光地图。[受限通道实验](docs/aisle.md)已观察到一次和五次换向。未验证实车安全和实时性能。
-- 后续先扩大重复实验与场景覆盖，再评估更真实的定位误差、持续感知与复杂泊车规划。RoadRunner 已验证 API 和项目读取，尚未导入完整自建地图。
+- 当前只验证了平坦直行通道的垂直泊入，采用同步仿真与理想化 IMU 罗盘。重规划锁定已选车位，持续更新激光地图。[受限通道实验](docs/aisle.md)已观察到一次和五次换向。未验证实车安全和实时性能。
+- [定位退化闭环](docs/localization.md)已验证低速轮速标定与有条件融合。最新五次定向泊入四次通过，一次检测余量不足，运动轮速对位置精度的影响随工况变化。
 
 ## 项目状态
 

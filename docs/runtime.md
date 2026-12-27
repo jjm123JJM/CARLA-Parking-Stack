@@ -1,20 +1,22 @@
 # 从一条命令读懂在线自动泊车
 
-[多传感器建图、遮挡与风险规划](fusion.md) · [当前传感器和时序](sensors.md)已切换为 production。下文原全向雷达实验使用 --rig roof，四颗补盲实验使用 --rig dense。
+[多传感器建图、遮挡与风险规划](fusion.md) · [当前传感器和时序](sensors.md)已切换为 production。
 
 [驾驶员停车后选位、地图观测覆盖和可行域实验](activation.md)
 
 
+定位输入与保护逻辑见[局部定位](localization.md)，模块关系见[主链路](architecture.md)。
+
 本文主线为 native。受限通道的目标锁定、多次换挡和评测见[独立说明](aisle.md)。
 
-在项目根目录执行 `python -m apa.apps.online --rig roof` 会实际连接仿真器。下文沿历史全向雷达 native / crossing / robust 的调用顺序阅读，参数来自当前仓库。建议先打开 [Mission.run](../apa/runtime/mission.py)，再按章节进入各模块。[架构说明](architecture.md)介绍可替换接口，[验证指南](../CONTRIBUTING.md)说明怎样判断修改是否有效。
+在项目根目录执行 `python -m apa.apps.online` 会实际连接仿真器。下文沿当前 native / crossing / robust 的调用顺序阅读，参数来自当前仓库。建议先打开 [Mission.run](../apa/runtime/mission.py)，再按章节进入各模块。[架构说明](architecture.md)介绍可替换接口，[验证指南](../CONTRIBUTING.md)说明怎样判断修改是否有效。
 
 ```mermaid
 flowchart TD
   A[online.main 或 benchmark.main] --> B[runner.execute 创建会话]
   B --> C[Mission.search 直行搜位]
   C --> D[Mission.tick 下发指令并推进一帧]
-  D --> E[GNSS 与 IMU 更新位姿和速度]
+  D --> E[轮速、转角、IMU 和 GNSS 更新位姿和速度]
   D --> F[同帧环视与点云]
   F --> G[BEV 标线检测 关联 占用判定]
   E --> H[带位姿的激光历史]
@@ -36,7 +38,7 @@ flowchart TD
   Q --> R
 ```
 
-图中搜位内部也循环调用 tick。停车后先 freeze 再 estimate。重规划无解走异常处理，和初次无解的 NO_TARGET 分开记录。
+图中搜位内部也循环调用 tick。停车后先 freeze 再 estimate。无可选空位记 NO_TARGET，存在空位但找不到可执行路径记 NO_FEASIBLE_PATH。
 
 ## 1. 入口、配置与会话
 
@@ -44,7 +46,7 @@ flowchart TD
 2. [runner.inputs](../apa/runtime/runner.py) 加载 [body.json](../config/body.json)、tracking、occupancy、search、slots、parking。robust 额外加载 [robust.json](../config/robust.json)。检查步长和网格。参考车位单独放入 reference，构造 Mission 时只传配置和算法参数等运行依赖，参考角点不送给选位器。
 3. connect 检查本机 2000 端口服务的地图列表。[experiment](../apa/storage.py) 建立临时输出，写 inputs.json。[execute](../apa/runtime/runner.py) 写 scenario.json，进入 [session](../apa/adapters/session.py)。要求独占空闲的异步世界，按需切换 Town05_Opt，应用天气并切到 0.05 s 同步步进。
 4. [Live](../apa/adapters/live.py) 经 [attach_rig](../apa/adapters/carla_capture.py) 生成 Model 3，制动落稳。车身刚性安装四路针孔 RGB，前后 1280×720、140°，左右 1024×768、145°。另有 GNSS、IMU、64 线激光雷达、碰撞传感器。高位相机用于录像，碰撞回调负责异常保护。
-5. execute 装配 Live、Navigator、[Intervention](../apa/adapters/crossing.py)、[Recorder](../apa/runtime/recording.py)，调用 Mission.run。默认注入 estimate、choose、command、SearchBuffer 和 Tracker。批量入口 [benchmark.main](../apa/apps/benchmark.py) 在外层遍历场景和重复次数，共用 execute。诊断入口、离线解析规划和批量对比不会在默认单次中串行执行。
+5. execute 装配 Live、Odometry、[Intervention](../apa/adapters/crossing.py)、[Recorder](../apa/runtime/recording.py)，调用 Mission.run。默认注入 estimate、choose、command、SearchBuffer 和 Tracker。批量入口 [benchmark.main](../apa/apps/benchmark.py) 在外层遍历场景和重复次数，共用 execute。诊断入口、离线解析规划和批量对比不会在默认单次中串行执行。
 
 ## 2. 理解每 50 ms 的闭环
 
@@ -52,8 +54,8 @@ flowchart TD
 
 | 输入 | 处理 | 交给谁 |
 | --- | --- | --- |
-| GNSS、IMU、激光 | 三路帧号等于当前 tick，时间戳极差不超过 1 ms。点云去强度，补安装平移 | Navigator 和搜位缓存或在线地图 |
-| GNSS 经纬度、罗盘 | [projection](../apa/adapters/projection.py) 借助地图地理变换标定局部基底。[Navigator.update](../apa/localization.py) 用罗盘减 π/2，位置差的模除以时间差 | Actor 平面位姿 x、y、yaw 和非负速度，方向另由挡位给出 |
+| IMU、底盘、可用 GNSS | 以 IMU 为时间基准，按帧接收。前向雷达与相机按采样帧配对 | 定位、搜位缓存及在线地图 |
+| 局部投影、轮速和转角 | [接收机](../apa/adapters/projection.py)处理投影与退化，[Odometry](../apa/odometry.py)融合观测 | 车身原点平面位姿与速度 |
 | GPU 相机回调 | Live.image 按帧分组，取最新完整组，延迟超过 6 帧报错，无完整组则本步跳过视觉 | Frame 含 BGR、内外参、车身框、局部地面、会话和时间戳 |
 | 车辆状态、命令、阶段 | 碰撞或速度超过 2.5 m/s 中断。Recorder.sample 单独记录仿真真值 | telemetry.json，用于事后评价 |
 
@@ -61,18 +63,18 @@ flowchart TD
 
 ## 3. 直行搜位，视觉和点云分别做什么
 
-[Mission.search](../apa/runtime/mission.py) 先制动 18 步，记录起点。用相对航向和横向偏移做比例纠偏，转向限幅 ±0.15，按速度差调油门和制动。默认目标 1.25 m/s，前进到 6.32 m 后制动，速度连续 23 步低于 0.025 m/s 才结束，循环上限 240 步。
+[Mission.search](../apa/runtime/mission.py) 先制动 18 步，记录起点。用相对航向和横向偏移做比例纠偏，转向限幅 ±0.15，按速度差调油门和制动。默认目标 1.25 m/s，按 6.32 m 目标减去预计制动距离提前制动，速度连续 23 步低于 0.025 m/s 才结束，循环上限 240 步。
 
-- [SearchBuffer.scan](../apa/runtime/observations.py) 每步保存位姿、激光地面点和障碍点。SearchBuffer.image 收到完整图像后才调用 Observations.update。
+- [SearchBuffer.scan](../apa/runtime/observations.py) 每次雷达到达时保存采样位姿、激光地面点和障碍点。SearchBuffer.image 收到完整图像后才调用 Observations.update。
 - [Stream](../apa/pipeline.py) → [IPM](../apa/perception/ipm.py)。在车辆局部 z=0 平面铺 500×500 网格，每格 4 cm。将每个地面采样点用外参和内参投到各相机，反向采样、屏蔽车身并加权融合，得到 view.bgr 与 view.valid。有效像素仅表示有图像覆盖，立体物体投到地面会变形。
 - [StripeDetector → SlotTracker](../apa/perception/slots.py)。HSV 高亮低饱和筛白线，水平与垂直形态学提取长线，fitLine 拟合，按平行关系、宽 2.2–3.4 m、深 4.2–5.8 m 组合候选。匀速预测加距离门限和贪心一对一关联，生成 track_id。该编号只在当前跟踪上下文有意义。
 - [rasterize → Occupancy.update](../apa/mapping/occupancy.py)。去除自车附近点，按高度分地面和障碍，投到 100×100、20 cm 的网格。检查内缩车位，空闲要求无障碍命中、地面覆盖至少 60%、两个半区各至少 35%，连续三次确认。达到 5 个命中格判占用，证据不足保留未知。白线框存在、内部空闲、整车能安全驶入是三个独立问题。
 
 ## 4. 停稳后把历史变为一次规划输入
 
-**地图支路先执行**。SearchBuffer.freeze 用搜位结束时的 Actor 位姿固定原点。将每帧激光按采集位姿变换到同一坐标系，[Map.add](../apa/mapping/live.py) 锁定历史障碍。400×400、每格 5 cm，0 未知、1 可用地面、2 障碍。Map.cells 对邻近地面做有限补洞，再叠加最近六步障碍。此后原点固定，车辆继续移动，地面仍可补充，新的临时障碍会过期。
+**地图支路先执行**。SearchBuffer.freeze 用搜位结束时的 Actor 位姿固定原点。将每帧激光按采集位姿变换到同一坐标系，[Map.add](../apa/mapping/live.py) 锁定历史障碍。400×400、每格 5 cm，0 未知、1 可用地面、2 障碍。[地图融合](fusion.md)结合视觉、激光与有效超声回波形成概率及风险图。冻结后近期激光障碍可暂时覆盖底图，单次地面回波不再修改底图。
 
-**车位支路随后执行**。[estimate](../apa/perception/refine.py) 取最近 25 组观测，用共同轨迹估计沿通道的平移，以中位数对齐角点。至少三个共同编号才纳入对应历史，残差过大则跳过。这里假设直行且末段已停稳，没有做任意姿态的全局建图。
+**车位支路随后执行**。[estimate](../apa/perception/refine.py) 取最近 25 组观测，按各帧估计位姿补偿横移和偏航，关联角点后拟合车位并投到停车原点。这里假设直行且末段已停稳，没有做任意姿态的全局建图。
 
 - baseline 用角点中位数和离散度，按标线半宽修正远端。robust 还从 [edge_observations](../apa/perception/boundaries.py) 重读 BEV 亮度剖面，估计入口与后边界。至少 8 帧有效证据，离散度用 1.4826 × MAD 并设 2 cm 下限，证据不足的候选降为未知。
 - 输出包括 corners_m、center_m、occupancy、scatter_xy_m，以及可用时的 edge_risk_m。三个风险量依次对应侧边、入口、后端，单位米。它们反映观测离散度，不能解释成已经标定的碰撞概率。

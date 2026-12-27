@@ -1,8 +1,8 @@
 # 架构与模块替换
 
-[多传感器建图、遮挡与风险规划](fusion.md) · [当前传感器和时序](sensors.md)已切换为 production。下文原全向雷达实验使用 --rig roof，四颗补盲实验使用 --rig dense。
+[多传感器建图、遮挡与风险规划](fusion.md) · [当前传感器和时序](sensors.md)已切换为 production。
 
-[静止启动与可选近场补盲](nearfield.md)
+[静止启动与近场观测](nearfield.md)
 
 
 [按运行顺序阅读在线主程序](runtime.md) · [变更与验证指南](../CONTRIBUTING.md)
@@ -14,7 +14,7 @@
 ```text
 apps.online / apps.benchmark
     └─ runtime.runner → adapters.session → runtime.mission
-         ├─ localization ← GNSS、IMU 和地图投影
+         ├─ odometry / localization ← 轮速、转角、IMU 和投影后的 GNSS
          ├─ runtime.observations → perception + mapping
          ├─ planning.online → hybrid / profile / collision
          ├─ runtime.tracking → control → adapters.live
@@ -28,7 +28,7 @@ apps.diagnose → diagnostics
 | 边界 | 职责与替换位置 |
 | --- | --- |
 | runtime.transport | 实时与历史配对、传感器健康、规划有效期。消息序号按主题维护 |
-| localization | PoseHistory 按帧和时间戳查询估计位姿。transform_xy 将历史点转至目标车体坐标 |
+| odometry / localization | Odometry 传播车身状态与车角不确定性。PoseHistory 按帧和时间戳查询估计位姿。transform_xy 将历史点转至目标车体坐标 |
 | runtime.selection | 组装规划参数，终端交互与候选试算 |
 | mapping.live | Map 管理底图与近期障碍，MapSnapshot 给规划器提供同一版本只读地图和风险 |
 | runtime.mission | 任务生命周期。可在构造时注入 estimator、planner、controller、buffer_factory、tracker_factory |
@@ -43,7 +43,7 @@ apps.diagnose → diagnostics
 | 旧位置 | 现位置 | 保留理由 |
 | --- | --- | --- |
 | apps.online.drive | runtime.runner.execute、runtime.mission.Mission | 单次和批量共享一套任务编排。保留 CLI，无旧函数转发 |
-| perception.live_map | localization、mapping.live、mapping.grid | 分离地理定位、坐标变换和动态回波。Navigator 必须接收地图投影，移除 Town05 硬编码兜底 |
+| perception.live_map | localization、mapping.live、mapping.grid | 分离地理定位、坐标变换和动态回波。Odometry 必须接收地图投影，移除 Town05 硬编码兜底 |
 | perception.history、dense、occupancy | mapping 下同名模块 | 保留三类不同输入的历史实验，公共计算归入 grid |
 | decision.decide | planning.analytic.decide | 解析方法用于离线可行性对照，不在在线搜索失败时绕过安全约束 |
 | apps.local_map | diagnostics.local_map | 多传感器回放经 diagnose occupancy 调用，和在线共用 Observations |
@@ -219,8 +219,8 @@ adapters.drive.record 可选同步车顶雷达。原生 ray_cast 64 线、20 Hz�
 
 ## 在线搜位与动态阻挡
 
-- runtime.mission 驱动同一辆车从固定起点沿通道搜索约 6.4 m。adapters.live 按仿真帧同步 GNSS、IMU 和雷达，20 Hz。四路 RGB 按编号组装，搜位时只使用已完整返回的最新一组并匹配同帧雷达。车位跟踪使用处理序号和原始时间戳，图像延迟超过 6 步拒绝过期组。停车后冻结候选几何，泊车期继续用雷达更新地图。该试验只在泊车阶段注入障碍。
-- localization.Navigator 在在线闭环中使用当前地图出生点附近的局部基向量换算原生 GNSS，按时间差分求速度，航向来自 IMU 罗盘。默认零噪声，相当于理想定位输入，没有模拟遮挡、多径与漂移。车辆初次落地静止检查沿用仿真接口，行驶控制用传感器，真值记录与俯视相机只用于评估。不能把极小的定位差异解释为真实 GNSS 精度。
+- runtime.mission 驱动同一辆车从固定起点沿通道搜索约 6.4 m。adapters.live 按仿真帧按 20 Hz 步进，GNSS 降频到 5 Hz，雷达按 10 Hz 发布。四路 RGB 按编号组装，搜位时只使用已完整返回的最新一组并匹配同帧雷达。车位跟踪使用处理序号和原始时间戳，图像延迟超过 6 步拒绝过期组。停车后冻结候选几何，泊车期继续用雷达更新地图。该试验只在泊车阶段注入障碍。
+- 默认 production 使用 [局部里程计与五状态 EKF](localization.md)，超出车角不确定性上限时抑制行驶。初次落地静止检查使用仿真接口，行驶中的车身真值和俯视相机仅用于评估。
 - 以搜位结束时的车体坐标系为固定局部参考，聚合点云。静态障碍保留，距实测地面 10 cm 内的未知格可插补。新障碍保留 6 个仿真步。planning.online 统一调用[受限空间搜索和优化](aisle.md)，在 5 cm 图上检查整车扫掠。换向顺序由搜索产生，重规划沿用目标并更新后轴起点。
 - adapters.crossing 在首次规划后车辆前进时生成仿真行人，以 1.25 m/s 横穿，76 步后由场景脚本清理。控制器不读行人位姿，依据雷达新回波与路径的重合停车。等待路径及周边新增障碍连续 32 步清空后再搜索，持续阻挡超时退出。未实现语义分类、行人轨迹预测或绕行策略。没有测试长期静止后被遮挡的障碍物。
 - evaluation.online 在停车后输出原始测量与录像，录像略去末尾 7 个静止步等待 GPU 回调。独立评分条件见[评测约定](benchmark.md)。

@@ -122,7 +122,9 @@ class RobustTest(unittest.TestCase):
                     )
                 )
                 (d / "inputs.json").write_text(
-                    json.dumps(dict(parameters=dict(robust=self.cfg) if i else {}))
+                    json.dumps(
+                        dict(schema=1, parameters=dict(robust=self.cfg) if i else {})
+                    )
                 )
                 (d / "x_01/scenario.json").write_text(
                     json.dumps(

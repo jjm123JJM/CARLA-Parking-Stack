@@ -1,5 +1,6 @@
 """控制输入来自当前传感器。GPU 图像单独按帧号组装。"""
 import queue
+from apa.odometry import wheel_speed
 import carla
 import numpy as np
 from apa.adapters.carla_capture import attach_rig
@@ -8,7 +9,15 @@ from apa.contracts import Camera, Calibration, Frame, GroundModel
 
 
 class Live:
-    def __init__(self, st, cfg, scene, lidar, nearfield=None, uss=None, transport=None):
+    def __init__(
+        self,
+        st,
+        cfg,
+        scene,
+        lidar,
+        uss,
+        transport,
+    ):
         self.st = st
         self.map_name = scene["map"]
         overview = scene.get("overview", [-4, -31, 13, 90])
@@ -21,16 +30,25 @@ class Live:
                 np.array(intrinsic(s["width"], s["height"], s["fov_deg"])),
                 np.array(m.get_matrix()),
             )
+        self.wheels = None
+
+        loc = carla.VehicleWheelLocation
+        self.encoders = (loc.BL_Wheel, loc.BR_Wheel)
+        self.front = (loc.FL_Wheel, loc.FR_Wheel)
+        self.radii = (
+            np.array([w.radius for w in self.car.get_physics_control().wheels[2:]])
+            / 100.0
+        )
+        self.previous = self.pitch()
         self.video = {}
         self.pending = {}
         self.hits = []
         self.fast = {}
         self.mount = lidar["mount_m"]
 
-        self.bus = None
         self.trace = []
         self.step_index = 0
-        period = 1 / (cfg["rig"]["step_s"] * lidar.get("publish_hz", 20))
+        period = 1 / (cfg["rig"]["step_s"] * lidar["publish_hz"])
         self.period = round(period)
         if self.period < 1 or not np.isclose(self.period, period):
             raise ValueError("发布周期必须为仿真步长的整数倍")
@@ -57,48 +75,35 @@ class Live:
                 self.mount if laser else [0, 0, 0],
                 self.fast[n].put,
             )
-        self.near = []
-        if nearfield and nearfield["enabled"]:
-            # 使用原生激光雷达模拟车体外沿短距测距，软件只保留朝车外的半空间。
-            for i, mount in enumerate(nearfield["mounts"]):
-                x, y, z, yaw = mount
-                a = np.radians(yaw)
-                self.near.append(
-                    (np.array([x, y, z]), np.array([np.cos(a), np.sin(a)]))
-                )
-                q = queue.Queue()
-                self.fast[f"near_{i}"] = q
-                sensor("lidar.ray_cast", nearfield["attributes"], [x, y, z], q.put)
-        if uss:
-            from apa.runtime.transport import Bus
-            from apa.ultrasonic import Array
+        from apa.runtime.transport import Bus
+        from apa.ultrasonic import Array
 
-            self.bus = Bus(transport)
-            self.array = Array(uss, cfg["rig"]["step_s"])
-            self.probes = {}
-            # 引擎批量返回局部交点与入射余弦。忽略后两列物体编号和类别。
-            hz = round(1 / cfg["rig"]["step_s"])
-            attrs = dict(
-                range=uss["max_m"],
-                channels=uss["rows"],
-                rotation_frequency=hz,
-                horizontal_fov=uss["horizontal_deg"],
-                upper_fov=uss["vertical_deg"] / 2,
-                lower_fov=-uss["vertical_deg"] / 2,
-                points_per_second=hz * uss["columns"] * uss["rows"],
+        self.bus = Bus(transport)
+        self.array = Array(uss, cfg["rig"]["step_s"])
+        self.probes = {}
+        # 引擎批量返回局部交点与入射余弦。忽略后两列物体编号和类别。
+        hz = round(1 / cfg["rig"]["step_s"])
+        attrs = dict(
+            range=uss["max_m"],
+            channels=uss["rows"],
+            rotation_frequency=hz,
+            horizontal_fov=uss["horizontal_deg"],
+            upper_fov=uss["vertical_deg"] / 2,
+            lower_fov=-uss["vertical_deg"] / 2,
+            points_per_second=hz * uss["columns"] * uss["rows"],
+        )
+        for key, (x, y, z, yaw) in uss["mounts"].items():
+            q = queue.Queue()
+            self.probes[key] = q
+            # CARLA 水平扫描包含左端、不含右端，偏移半个采样间隔使波束对称。
+            self.half_bin = uss["horizontal_deg"] / (2 * uss["columns"])
+            sensor(
+                "lidar.ray_cast_semantic",
+                attrs,
+                [x, y, z],
+                q.put,
+                yaw + self.half_bin,
             )
-            for key, (x, y, z, yaw) in uss["mounts"].items():
-                q = queue.Queue()
-                self.probes[key] = q
-                # CARLA 水平扫描包含左端、不含右端，偏移半个采样间隔使波束对称。
-                self.half_bin = uss["horizontal_deg"] / (2 * uss["columns"])
-                sensor(
-                    "lidar.ray_cast_semantic",
-                    attrs,
-                    [x, y, z],
-                    q.put,
-                    yaw + self.half_bin,
-                )
         # 独立俯视录像，相机不进入感知队列。
         import cv2
 
@@ -130,6 +135,19 @@ class Live:
         st.listening.append(cam)
         sensor("other.collision", {}, [0, 0, 0], lambda e: self.hits.append(e.frame))
 
+    def pitch(self):
+        return np.array([self.car.get_wheel_pitch_angle(i) for i in self.encoders])
+
+    def chassis(self):
+        # CARLA 前进时轮转角递减。低速下相邻帧变化小于半圈，按度解缠。
+        current = self.pitch()
+        speed = wheel_speed(self.previous, current, self.radii, self.rig["step_s"])
+        self.previous = current
+        steer = np.radians(
+            np.mean([self.car.get_wheel_steer_angle(i) for i in self.front])
+        )
+        return (*speed, steer)
+
     def tick(self, throttle=0.0, brake=1.0, steer=0.0, reverse=False):
         self.car.apply_control(
             carla.VehicleControl(
@@ -140,42 +158,47 @@ class Live:
             )
         )
         tick = self.st.world.tick()
-        group = [q.get(timeout=4) for q in self.fast.values()]
+        # 以 IMU 为主时钟，GNSS 缺报不阻塞整条定位链路。过期定位包丢弃。
+        group = [
+            q.get(timeout=4) for name, q in self.fast.items() if name != "other.gnss"
+        ]
+        fixes = self.fast["other.gnss"]
+        fix = None
+        while True:
+            try:
+                item = fixes.get(timeout=0.02)
+            except queue.Empty:
+                break
+            if item.frame >= tick:
+                fix = item
+                break
+        if fix is not None:
+            group.insert(0, fix)
         if (
             any(a.frame != tick for a in group)
             or np.ptp([a.timestamp for a in group]) > 0.001
         ):
             raise RuntimeError("传感器不同步")
-        fix, imu, scan, *aux = group
+        imu, scan = group[1:] if fix is not None else group
         xyz = (
             np.frombuffer(scan.raw_data, np.float32).reshape(-1, 4)[:, :3] + self.mount
         )
         if len(xyz) < 100 or not np.isfinite(xyz).all():
             raise ValueError("无有效点云")
-        self.roof = xyz
-        if aux:
-            parts = [xyz]
-            for cloud, (offset, normal) in zip(aux, self.near, strict=True):
-                points = np.frombuffer(cloud.raw_data, np.float32).reshape(-1, 4)[:, :3]
-                if len(points) < 10 or not np.isfinite(points).all():
-                    raise ValueError("近场点云无效")
-                parts.append(points[points[:, :2] @ normal > 0] + offset)
-            xyz = np.vstack(parts)
         while not self.rgb.empty():
             name, img = self.rgb.get_nowait()
             self.pending.setdefault(img.frame, {})[name] = img
         if len(self.pending) > 10:
             raise RuntimeError("图像积压")
-        if self.bus is not None:
-            fix, imu, xyz = self.transmit(tick, fix, imu, xyz)
+        fix, imu, xyz = self.transmit(tick, fix, imu, xyz)
         return tick, fix, imu, xyz
 
     def transmit(self, tick, fix, imu, xyz):
         from dataclasses import asdict
 
-        now = fix.timestamp
+        now = imu.timestamp
         bus = self.bus
-        bus.send("nav", tick, now, (fix, imu))
+        bus.send("nav", tick, now, (fix, imu, self.chassis()))
         emit = self.step_index % self.period == 0
         if emit:
             bus.send("lidar", tick, now, xyz)
@@ -222,12 +245,11 @@ class Live:
         if nav is None or nav.frame != tick:
             self.car.apply_control(carla.VehicleControl(brake=1.0))
             raise RuntimeError("定位超时，制动退出")
-        return (*nav.value, xyz if emit else np.empty((0, 3)))
+        fix, imu, self.wheels = nav.value
+        return (fix, imu, xyz if emit else np.empty((0, 3)))
 
     def image(self, tick):
-        return (
-            self._image(tick) if self.bus is None else self.bus.paired(historical=True)
-        )
+        return self.bus.paired(historical=True)
 
     def _image(self, tick):
         ids = [k for k, b in self.pending.items() if set(b) == set(self.cal)]

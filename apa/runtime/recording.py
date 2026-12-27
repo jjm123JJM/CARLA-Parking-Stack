@@ -26,16 +26,11 @@ class Recorder:
         self.log.append(
             dict(frame=t, pose=pose.tolist(), speed=speed, control=control, phase=phase)
         )
+        # 仿真速度仅供独立评价，不回传控制器。
+        v = self.live.car.get_velocity()
+        self.log[-1]["truth_speed_mps"] = float(np.hypot(v.x, v.y))
         a = self.live.car.get_transform()
         self.truth.append([a.location.x, a.location.y, np.radians(a.rotation.yaw)])
-
-    def roof_evidence(self, history, origin, params):
-        from apa.mapping.live import Map
-
-        roof = Map(origin, params["tracking"]["ground_gap_m"])
-        for t, pose, scan in history:
-            roof.add(t, pose, scan, True)
-        np.savez_compressed(self.out / "roof.npz", raw=roof.base, support=roof.support)
 
     def map_evidence(self, grid_map, cells, tick):
         # 规划三态图之外，保留直接回波与插值来源，供事后重建不同地图。
@@ -91,7 +86,7 @@ class Recorder:
                 status=reason,
                 events=self.events,
                 collisions=self.live.hits,
-                speed_end=m.speed,
+                speed_end=self.log[-1]["truth_speed_mps"],
                 seconds=(len(self.log) - 1) * self.dt,
             ),
         )
@@ -111,7 +106,6 @@ class Recorder:
             slot,
             m.vehicle,
             goal,
-            m.speed,
             m.buffer.rows,
             self.dt,
         )

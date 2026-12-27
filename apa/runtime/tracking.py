@@ -30,6 +30,8 @@ class Tracker:
             m.record.maps[m.t] = m.map.cells(m.t)
 
     def brake(self):
+        if getattr(self.m, "inhibit", None):
+            self.m.record.log[-1]["inhibit"] = self.m.inhibit
         self.m.event("BRAKE")
         self.m.phase = "BRAKE"
         return False
@@ -102,4 +104,4 @@ class Tracker:
                 return True
         if m.speed < 0.02 and np.any(mask & m.map.active(m.t)):
             return False
-        raise RuntimeError("前方持续受阻，保持停车")
+        raise RuntimeError(getattr(m, "inhibit", None) or "前方持续受阻，保持停车")

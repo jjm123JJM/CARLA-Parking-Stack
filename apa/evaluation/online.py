@@ -18,7 +18,6 @@ def finish(
     slot,
     v,
     goal,
-    speed,
     sightings,
     dt,
 ):
@@ -37,7 +36,7 @@ def finish(
         margin_detected_m=margin,
         localization_p95_m=float(np.percentile(error, 95)),
         collisions=live.hits,
-        speed_end=speed,
+        speed_end=log[-1]["truth_speed_mps"],
         track=slot["track_id"],
         frames=len(log),
         events=events,
@@ -50,7 +49,7 @@ def finish(
             b = e["frame"] - log[0]["frame"]
             brakes.append(
                 dict(
-                    speed_mps=log[a]["speed"],
+                    speed_mps=log[a]["truth_speed_mps"],
                     seconds=(b - a) * dt,
                     distance_m=float(np.linalg.norm(truth[a, :2] - truth[b, :2])),
                 )
@@ -140,7 +139,9 @@ def finish(
             lines = [
                 f"{live.map_name}    /    {r['phase']}    /    {i*dt:.1f} s",
                 f"Speed   {r['speed']:.2f} m/s      Replans   {n}",
-                "GNSS + IMU     /     LiDAR     /     4 RGB",
+                "Wheel + IMU EKF / GNSS " + r["localization"]["gnss"]
+                if "localization" in r
+                else "GNSS + IMU     /     LiDAR     /     4 RGB",
                 "Live slot detection"
                 if i < base
                 else "Local map    /    5 cm per cell",

@@ -1,6 +1,6 @@
 # 局部 APA 启动、地图覆盖与规划效率
 
-[当前传感器和时序](sensors.md)已切换为 production。下文原全向雷达实验使用 --rig roof，四颗补盲实验使用 --rig dense。
+[当前传感器和时序](sensors.md)已切换为 production。
 
 驾驶员停车后选位，规划从给定后轴位姿开始。实验沿用 Town05_Opt、同一 P06 目标和 5 cm 规划网格。固定点击模拟车机选位，独立车位编号只用于场景和评测。人工模式先显示检测与占用状态，空位经试算显示 ok、margin 或 constrained。输入 ok 对应的感知编号后正式规划，回车取消。尚无车机图形界面。
 
@@ -9,15 +9,19 @@
 在项目根目录使用 carla 环境。在线需要空闲异步 CARLA 0.9.16，切换至 Town05_Opt。按研究问题挑选命令即可。
 
 ```powershell
-python -m apa.apps.online --suite activation --case stationary --select user --rig roof
-python -m apa.apps.online --suite coverage --case partial --select user --rig roof
-python -m apa.apps.benchmark --suite activation --rig roof
-python -m apa.apps.benchmark --suite approach --rig roof
-python -m apa.apps.benchmark --suite coverage --rig roof
+python -m apa.apps.online --suite activation --case stationary --select user
+python -m apa.apps.online --suite coverage --case partial --select user
+python -m apa.apps.benchmark --suite activation
+python -m apa.apps.benchmark --suite approach
+python -m apa.apps.benchmark --suite coverage
 python -m apa.apps.diagnose feasibility
 ```
 
-最后一条仅读本地数据，需要 activation-robust，按可用性附加其他套件。报告在 results/diagnostics/feasibility/index.html，逐条结果在 study.json。地图对照统一使用 activation 参数。再次运行在线套件会替换对应的本地实验产物。
+最后一条读取 coverage-production-robust 的 partial，按可用性加入 nearfield、motion 等批次，输出 results/diagnostics/feasibility。各组用各自快照。
+
+当前 partial 批次固定观测和目标，切换三态地图，在 36 个相对起点上试算。融合图 30 个有解，直接回波图 0 个，参考轮廓图 31 个，轮廓外扩 10 cm 后 27 个。各图统一不加概率风险层，隔离地图通行约束。离线移动起点不会改变传感器观测，因此不能解释为实际泊入成功率。
+
+以下为旧传感器实验，仅解释问题来源。
 
 ## 启动与观测
 

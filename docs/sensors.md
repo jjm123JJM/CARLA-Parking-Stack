@@ -2,13 +2,12 @@
 
 ## 运行与对照
 
-在项目根目录使用 carla 环境。第一条独立运行，后三条需要空闲的 CARLA 0.9.16，加载 Town05_Opt。
+在项目根目录使用 carla 环境。第一条独立运行，后两条需要空闲的 CARLA 0.9.16，加载 Town05_Opt。
 
 ```powershell
 python -m apa.apps.diagnose sensors
 python -m apa.apps.benchmark --suite nearfield
 python -m apa.apps.benchmark --suite coverage
-python -m apa.apps.benchmark --suite coverage --rig surround
 ```
 
 online 与 benchmark 共用 --rig。production 是开发配置名，当前融合能力见[建图与规划](fusion.md)，不能据此认定具备量产能力。
@@ -16,11 +15,8 @@ online 与 benchmark 共用 --rig。production 是开发配置名，当前融合
 | --rig | 主雷达 | 近场与时序 | 批测目录示例 |
 |---|---|---|---|
 | production（默认） | 前向 120° | USS、消息总线 | coverage-production-robust |
-| surround | 原全向 | USS、消息总线 | coverage-surround-robust |
-| roof | 原全向 | 原同步链路 | coverage-robust |
-| dense | 原全向 | 原四颗补盲与证据融合 | nearfield-robust（nearfield 套件） |
 
-三个入口统一使用 --rig，默认 production。历史报告复现请显式指定 --rig roof 或 --rig dense。单次结果仍在 results/online。批测在 results/benchmarks，每种配置独立保留最新结果。
+仅支持 production。单例和批测按条件更新。
 
 ## 从物理采样到控制
 
@@ -31,7 +27,7 @@ online 与 benchmark 共用 --rig。production 是开发配置名，当前融合
 5. [进程内总线](../apa/runtime/transport.py)用仿真时间，按主题缓存、序号、到达时间和有效期处理消息，支持延迟、抖动、丢包、过期及迟到丢弃。[默认配置](../config/transport.json)关闭注入丢包与抖动。定位要求当步可用，异常时制动退出。雷达延迟 12 ms，相机在 GPU 图像齐套后增加 20 ms，USS 在回波就绪后增加 5 ms。控制只在 50 ms 步长边界取消息，因此 12 ms 延迟通常在下一步消费。仿真暂停时不累计墙钟耗时。
 6. 雷达按采样帧查位姿，实时配对要求两路均未过期且同帧采样差不超过 1 ms。历史建图显式使用 historical=True，允许已到达的历史扫描，图像必须未过期且存在对应采样位姿。历史配对不会延长实时有效期。控制另查各主题新鲜度。规划关联地图版本与 0.5 s 有效期，换挡后及运动期间检查实时扫掠区与传感器状态，过期或地图改变后要求同一规划编号、更新的位姿、传感器健康及扫掠区全部可通行，复核后才续期。尚未模拟执行器通信链路。transport.json 中每行外层时间为消费步，sample 和 arrival 为采样和模拟到达时间，USS 另有 receive_s。末步在途消息不强行交付。
 
-已有以下三批记录时，使用 `python -m apa.apps.diagnose sensors --audit nearfield-production-robust coverage-production-robust coverage-surround-robust` 同时核对时间因果和同帧配对。此命令回放已交付消息的元数据，不重新执行感知算法。
+已有以下三批记录时，使用 `python -m apa.apps.diagnose sensors --audit nearfield-production-robust coverage-production-robust visibility-production-robust` 同时核对时间因果和同帧配对。此命令回放已交付消息的元数据，不重新执行感知算法。
 
 ## 融合接入前的结果及边界
 

@@ -2,6 +2,7 @@
 import argparse
 import json
 from apa.runtime.runner import (
+    PROFILES,
     inputs,
     connect,
     execute,
@@ -28,31 +29,14 @@ def main():
     modes.add_argument("--rescore", action="store_true")
     parser.add_argument("--collect", action="store_true", help="保存同步四路图像与点云关键帧")
     parser.add_argument("--rig", choices=RIGS, default=DEFAULT_RIG)
+    parser.add_argument("--localization", choices=PROFILES, default="nominal")
     args = parser.parse_args()
+    suffix = "" if args.localization == "nominal" else "-" + args.localization
     check_name(args.suite)
     target = ROOT / "results/benchmarks" / batch_name(args.suite, args.rig)
     if args.variant == "robust":
         target = target.with_name(target.name + "-robust")
-    # 已采集的研究基准只读。日常驾驶与重评分写入独立目录。
-    manifest_path = target / "manifest.json"
-    if (
-        args.rig == "roof"
-        and args.suite in ("native", "offsets")
-        and (
-            (ROOT / "results/field/baseline.sha256.json").exists()
-            or (
-                manifest_path.exists()
-                and json.loads(manifest_path.read_text(encoding="utf8")).get(
-                    "collection"
-                )
-            )
-        )
-    ):
-        target = ROOT / "results/trials" / target.name
-        if not args.list:
-            print("保留原采集批次，使用", target)
-        if args.rescore and not (target / "manifest.json").exists():
-            parser.error("无日常试验可重评，基准集用 diagnose baseline 校验")
+    target = target.with_name(target.name + suffix)
     if args.rescore:
         return report(target)
     cases = expand(args.suite)
@@ -62,7 +46,7 @@ def main():
     if not 1 <= args.repeat <= 20:
         parser.error("重复次数应为1到20")
     first = next(iter(cases.values()))
-    snapshot = inputs(first, args.variant, rig=args.rig)
+    snapshot = inputs(first, args.variant, rig=args.rig, localization=args.localization)
     c = connect(first)
     with experiment(target) as out:
         write_json(out / "inputs.json", snapshot)

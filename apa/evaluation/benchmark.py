@@ -48,13 +48,28 @@ def terminal_checks(limits, speed, position, heading, margin):
     )
 
 
+def reference_speed(t, dt):
+    # 末帧速度与区间位移同时检查，防止轮锁或估计器提前报停。
+    if dt <= 0 or not np.isfinite(dt):
+        raise ValueError("无效采样周期")
+    truth = np.asarray(t["truth"], float)
+    motion = (
+        np.linalg.norm(np.diff(truth[:, :2], axis=0, prepend=truth[:1, :2]), axis=1)
+        / dt
+    )
+    measured = np.array([r["truth_speed_mps"] for r in t["log"]])
+    if np.any(measured < 0) or not np.isfinite(measured).all():
+        raise ValueError("无效参考速度")
+    return np.maximum(motion, measured)
+
+
 def evaluate(case, s, t, inputs, dt):
     limits = case["limits"]
     expect = case["expect"]
     truth = np.asarray(t["truth"], float)
     log = t["log"]
     start = log[0]["frame"]
-    speed = np.array([r["speed"] for r in log])
+    speed = reference_speed(t, dt)
     if (
         truth.shape != (len(log), 3)
         or not np.isfinite(truth).all()
@@ -81,7 +96,7 @@ def evaluate(case, s, t, inputs, dt):
     )
     duration = (len(log) - 1) * dt
     path = np.linalg.norm(np.diff(truth[:, :2], axis=0), axis=1)
-    estimates = np.array([r["pose"] for r in log]) if "pose" in log[0] else None
+    estimates = np.array([r["pose"] for r in log])
     metrics = dict(
         outcome=s.get("status", names[-1]),
         seconds=duration,
@@ -90,9 +105,28 @@ def evaluate(case, s, t, inputs, dt):
         speed_end=float(speed[-1]),
         replans=names.count("REPLAN"),
     )
-    if estimates is not None:
-        metrics["localization_p95_m"] = float(
-            np.percentile(np.linalg.norm(estimates[:, :2] - truth[:, :2], axis=1), 95)
+    if estimates.shape != truth.shape or not np.isfinite(estimates).all():
+        raise ValueError("无效估计位姿")
+    metrics["localization_p95_m"] = float(
+        np.percentile(np.linalg.norm(estimates[:, :2] - truth[:, :2], axis=1), 95)
+    )
+    if "localization" in log[0]:
+        traces = [r["localization"] for r in log]
+        angle = estimates[:, 2] - truth[:, 2]
+        metrics.update(
+            yaw_p95_deg=float(
+                np.percentile(
+                    np.abs(np.degrees(np.arctan2(np.sin(angle), np.cos(angle)))), 95
+                )
+            ),
+            corner_sigma_peak_m=max(r["corner_sigma_m"] for r in traces),
+            gnss_missing=sum(r["gnss"] == "missing" for r in traces),
+            gnss_rejected=sum(r["gnss"] == "rejected" for r in traces),
+            wheel_updates=sum(r["wheel_used"] for r in traces),
+            rolling_updates=sum(
+                r["wheel_used"] and r.get("wheel_source") in ("calibrated", "coast")
+                for r in traces
+            ),
         )
     gears = [n == "REVERSE" for n in names if n in ("FORWARD", "REVERSE")]
     metrics["shifts"] = sum(a != b for a, b in zip(gears, gears[1:]))
@@ -116,7 +150,11 @@ def evaluate(case, s, t, inputs, dt):
         checks.update(
             response=speed[trigger] > limits["stop_mps"]
             and metrics["response_s"] <= limits["max_stop_s"],
-            stationary=np.max(speed[stop:until]) < limits["stop_mps"],
+            stationary=max(
+                log[stop]["truth_speed_mps"],
+                np.max(speed[stop + 1 : until], initial=0.0),
+            )
+            < limits["stop_mps"],
         )
     if expect == "hold":
         checks["blocked"] = (
@@ -134,7 +172,6 @@ def evaluate(case, s, t, inputs, dt):
                         "position_m",
                         "heading_deg",
                         "margin_detected_m",
-                        "localization_p95_m",
                     )
                 }
             )
@@ -204,19 +241,22 @@ def score_run(d, entry, inputs, dt):
                 case, load(d / "summary.json"), load(d / "telemetry.json"), inputs, dt
             )
         )
-        if row["outcome"] == "NO_TARGET":
-            if (d / "decisions.json").exists():
-                reasons = load(d / "decisions.json")[0]
-            elif (d / "replay.json").exists():
-                reasons = load(d / "replay.json")["reasons"]
-            else:
-                reasons = {}
-            if reasons and all(v == "margin" for v in reasons.values()):
-                row["reason"] = f"{len(reasons)} 个空位候选均未通过几何余量检查"
+        if row["outcome"] in {
+            "NO_FEASIBLE_PATH",
+            "LOCALIZATION_UNRELIABLE",
+            "SENSOR_TIMEOUT",
+            "SENSOR_FAULT",
+            "NEAR_OBSTACLE",
+        }:
+            row["reason"] = row["outcome"]
+            if row["outcome"] == "NO_FEASIBLE_PATH":
+                reasons = load(d / "decisions.json")[-1]
+                if reasons:
+                    row["reason"] += " / " + ", ".join(sorted(set(reasons.values())))
         if "layout" in case:
             from apa.evaluation.aisle import assess
 
-            assess(d, case, row, inputs)
+            assess(d, case, row, inputs, dt)
     except Exception as exc:
         row.update(status="ERROR", reason=str(exc))
     return row
@@ -246,6 +286,8 @@ def summarize(rows, planned):
 def report(folder):
     manifest = load(folder / "manifest.json")
     inputs = load(folder / "inputs.json")
+    if inputs.get("schema") != 1:
+        raise ValueError("需要当前格式的批次，不能覆盖历史评分")
     rows = [score(folder, e, inputs, manifest["step_s"]) for e in manifest["runs"]]
     stats = summarize(rows, manifest["planned"])
     stats["by_case"] = {

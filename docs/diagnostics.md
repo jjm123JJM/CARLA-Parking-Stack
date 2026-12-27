@@ -1,6 +1,6 @@
 # 专项诊断手册
 
-[静止启动与可选近场补盲](nearfield.md)
+[静止启动与近场观测](nearfield.md)
 
 
 [驾驶员停车后选位、地图观测覆盖和可行域实验](activation.md)
@@ -8,9 +8,11 @@
 
 从[项目首页](../README.md)完成安装。以下命令在仓库根目录执行，在线采集需要独占 CARLA 实例。
 
-[field 批次采集、开发集和离线失效分析](field.md) 依赖两套场景共四个完整采集批次。
+[首轮问题记录](field.md)仅保留摘要。按需采集同步帧使用 benchmark --collect。
 
 ## 专项诊断与旧命令迁移
+
+早期行驶与占用实验原始序列已清理。需要重新生成时先运行 drive 和 occupancy --capture，再按下文顺序生成各自的派生结果。
 
 运行 `python -m apa.apps.diagnose --help` 列出专项工具。原 `python -m apa.apps.<工具名>` 统一改为 `python -m apa.apps.diagnose <工具名>`，工具参数不变。原模块路径不再提供转发。单次在线任务和批测无需先做这些实验。
 
@@ -126,4 +128,4 @@ python -m apa.apps.diagnose drive
 
 详见[架构与模块替换](architecture.md)、[在线场景配置](../scenarios/suites/native.json)和[静态采集配置](../config/town05_parking.json)。
 
-motion 首次规划复核与起点扰动试算用 `python -m apa.apps.diagnose aisle`，原始数据校验用 `python -m apa.apps.diagnose baseline`。详见[受限通道](aisle.md)。
+motion 首次规划复核与起点扰动试算用 `python -m apa.apps.diagnose aisle`，需先生成 motion-production-robust 批次。详见[受限通道](aisle.md)。

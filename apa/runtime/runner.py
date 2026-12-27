@@ -4,9 +4,10 @@ import time
 import traceback
 from apa.configuration import settings
 from apa.scenarios.catalog import record
-from apa.adapters.projection import projection
+from apa.adapters.projection import projection, Receiver, PROFILES
 from apa.storage import ROOT, read, write_json
-from apa.localization import Navigator
+
+from apa.odometry import Odometry
 from apa.runtime.mission import Mission
 from apa.runtime.recording import Recorder
 from apa.evaluation.benchmark import clean
@@ -16,44 +17,42 @@ VARIANTS = ("baseline", "robust")
 STEP = 0.05
 
 
-RIGS = ("production", "surround", "dense", "roof")
+RIGS = ("production",)
 DEFAULT_RIG = "production"
 
 
 def batch_name(suite, rig):
     if rig not in RIGS:
         raise ValueError(rig)
-    if rig == "dense":
-        return suite if suite == "nearfield" else suite + "-nearfield"
-    if rig == "roof" and suite != "nearfield":
-        return suite
     return suite + "-" + rig
 
 
-def inputs(case, variant, *, rig=DEFAULT_RIG):
+def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
     if variant not in VARIANTS:
         raise ValueError(variant)
     cfg = settings(ROOT / "config/body.json")
     names = ["tracking", "occupancy", "search", "slots", "parking"]
-    names.extend(["aisle", "nearfield"])
+    names.extend(["aisle", "ultrasonic", "transport"])
     if variant == "robust":
         names.append("robust")
     params = {k: json.loads(read(ROOT / "config" / (k + ".json"))) for k in names}
     if rig not in RIGS:
         raise ValueError(rig)
-    params["nearfield"]["enabled"] = rig == "dense"
-    if rig in ("production", "surround"):
-        for key in ("ultrasonic", "transport"):
-            params[key] = json.loads(read(ROOT / "config" / (key + ".json")))
-    if rig == "production":
-        params["fusion"] = json.loads(read(ROOT / "config/fusion.json"))
-        params["occupancy"]["lidar"] = json.loads(read(ROOT / "config/forward.json"))
+    if localization not in PROFILES:
+        raise ValueError("localization profile")
+    params["localization"] = dict(
+        json.loads(read(ROOT / "config/localization.json")), profile=localization
+    )
+    loc = params["localization"]
     if (
-        "fusion" in params
-        and not 0
-        < params["fusion"]["partial_segment_m"]
-        < params["slots"]["min_segment_m"]
+        loc["physics_substeps"] != 16
+        or cfg["rig"]["vehicle"] != "vehicle.tesla.model3"
+        or not 0 < params["tracking"]["approach_brake_mps2"] < 20
     ):
+        raise ValueError("当前轮速标定要求 Model 3、16 个子步及有效制动参数")
+    params["fusion"] = json.loads(read(ROOT / "config/fusion.json"))
+    params["occupancy"]["lidar"] = json.loads(read(ROOT / "config/forward.json"))
+    if not 0 < params["fusion"]["partial_segment_m"] < params["slots"]["min_segment_m"]:
         raise ValueError("短标线长度配置错误")
     if variant == "robust" and not 0 <= params["robust"]["risk_weight"] <= 100:
         raise ValueError("risk_weight")
@@ -67,6 +66,7 @@ def inputs(case, variant, *, rig=DEFAULT_RIG):
             if "layout" in case
             else {}
         ),
+        schema=1,
         rig_profile=rig,
         config=cfg,
         parameters=params,
@@ -99,7 +99,8 @@ def execute(client, folder, key, case, snapshot, *, collect=False):
     before = time.perf_counter()
     try:
         scene = case["scene"]
-        with session(folder, scene, STEP, client=client) as st:
+        substeps = snapshot["parameters"]["localization"]["physics_substeps"]
+        with session(folder, scene, STEP, client=client, substeps=substeps) as st:
             entry.update(session=st.id, map=st.world.get_map().name)
             cfg, p = snapshot["config"], snapshot["parameters"]
             if scene.get("parked"):
@@ -111,11 +112,13 @@ def execute(client, folder, key, case, snapshot, *, collect=False):
                 cfg,
                 scene,
                 p["occupancy"]["lidar"],
-                p["nearfield"],
-                p.get("ultrasonic"),
-                p.get("transport"),
+                p["ultrasonic"],
+                p["transport"],
             )
-            nav = Navigator(projection(st.world.get_map(), scene["ego_spawn"]))
+            project = projection(st.world.get_map(), scene["ego_spawn"])
+            nav = Odometry(
+                Receiver(project, p["localization"]), cfg["rig"], p["localization"]
+            )
             recorder = Recorder(folder, live, STEP)
             mission = Mission(
                 st.id,
@@ -131,15 +134,19 @@ def execute(client, folder, key, case, snapshot, *, collect=False):
             try:
                 mission.run()
             finally:
-                if live.bus is not None:
+                if not (folder / "telemetry.json").exists():
                     recorder.save(
-                        "transport",
-                        dict(
-                            stats=dict(live.bus.stats),
-                            sent=dict(live.bus.seq),
-                            frames=live.trace,
-                        ),
+                        "telemetry",
+                        dict(log=recorder.log, truth=recorder.truth, slot=None),
                     )
+                recorder.save(
+                    "transport",
+                    dict(
+                        stats=dict(live.bus.stats),
+                        sent=dict(live.bus.seq),
+                        frames=live.trace,
+                    ),
+                )
     except Exception as exc:
         entry["error"] = f"{type(exc).__name__}: {exc}"
         (folder / "failure.txt").write_text(traceback.format_exc(), encoding="utf8")
@@ -147,3 +154,19 @@ def execute(client, folder, key, case, snapshot, *, collect=False):
     cleanup = folder / "cleanup.json"
     entry["clean"] = cleanup.exists() and clean(json.loads(read(cleanup)))
     return entry
+
+
+def run_single(client, target, suite, key, case, snapshot, variant):
+    from apa.storage import experiment
+    from apa.evaluation.benchmark import score_run
+
+    with experiment(target) as out:
+        write_json(out / "inputs.json", snapshot)
+        entry = execute(client, out, key + "_01", case, snapshot)
+        write_json(
+            out / "run.json", dict(entry, variant=variant, suite=suite, step_s=STEP)
+        )
+        result = score_run(out, entry, snapshot, STEP)
+        write_json(out / "score.json", result)
+        print(result, flush=True)
+    return result

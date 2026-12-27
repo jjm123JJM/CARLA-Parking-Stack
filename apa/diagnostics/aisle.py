@@ -19,12 +19,10 @@ def replay(d, snap, offset=0.0):
     v = snap["config"]["rig"]
     grid = GridSpec(400, 400, 0.05)
     cells = np.load(d / "map.npy")
-    opts = dict(
-        p["parking"],
-        risk_weight=p.get("robust", {}).get("risk_weight", 0),
-        aisle=p["aisle"],
-        observed=observed,
-    )
+    from apa.runtime.selection import options
+
+    with np.load(d / "evidence.npz") as layers:
+        opts = dict(options(p, layers["risk"]), aisle=p["aisle"], observed=observed)
     start = np.array([v["rear_axle_x_m"] + offset, 0.0, 0.0])
     choice, reasons = choose(
         slots, cells, grid, v, opts, p["search"], p["tracking"], start
@@ -137,7 +135,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--variant", choices=["baseline", "robust"], default="robust")
     args = parser.parse_args(argv)
-    name = "motion-robust" if args.variant == "robust" else "motion"
+    name = (
+        "motion-production-robust" if args.variant == "robust" else "motion-production"
+    )
     d = ROOT / "results/benchmarks" / name
     snap = load(d / "inputs.json")
     rows = []

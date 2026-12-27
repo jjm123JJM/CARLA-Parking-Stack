@@ -51,6 +51,6 @@ CARLA 0.9.16，Town05_Opt 同一通道，Model 3，步长 0.05 s。每项三次�
 
 [首页动图](assets/parking_demo.gif)来自另一场独立的 robust 横穿演示。任务共 780 步记录，仿真 38.95 s，执行两次规划、一次重规划，最终后轴误差 1.06 cm。录像抽帧加速，仅用于演示，未加入表格统计。
 
-## 复核
+## 证据边界
 
-按[采集和离线分析手册](field.md)重建。批次结果以 scores.json 为准，逐次证据见 decisions.json、summary.json 和 telemetry.json。已有四批采集时仅运行 python -m apa.apps.diagnose field 即可。严格回放见[验证规范](../CONTRIBUTING.md)。
+保留逐次指标及代表图，见[历史材料说明](field.md)。原始帧已清理，不能重新评分或逐帧回放。

@@ -9,6 +9,7 @@
   "lateral_accel": 0.35,
   "margin_m": 0.08,
   "dt": 0.05,
+  "approach_brake_mps2": 3.2,
   "lookahead_m": 0.65,
   "steer_input": [
     0,

@@ -17,14 +17,12 @@ class Sensors(unittest.TestCase):
 
     def test_profiles(self):
         case = expand("coverage")["partial"]
-        for rig in ("production", "surround", "dense", "roof"):
-            p = inputs(case, "robust", rig=rig)["parameters"]
-            self.assertEqual(p["nearfield"]["enabled"], rig == "dense")
-            self.assertEqual("ultrasonic" in p, rig in ("production", "surround"))
-            self.assertEqual(
-                p["occupancy"]["lidar"]["attributes"].get("horizontal_fov", 360),
-                120 if rig == "production" else 360,
-            )
+        p = inputs(case, "robust")["parameters"]
+        self.assertIn("ultrasonic", p)
+        self.assertEqual(p["occupancy"]["lidar"]["attributes"]["horizontal_fov"], 120)
+        for rig in ("roof", "dense", "surround"):
+            with self.assertRaises(ValueError):
+                inputs(case, "robust", rig=rig)
 
     def test_geometry(self):
         for kind, d, status in [
@@ -108,12 +106,14 @@ class Sensors(unittest.TestCase):
             b.send("uss/" + k, 1, 0, e, e.receive_s)
         b.advance(0.01)
         self.assertFalse(m.sensors_ready())
+        self.assertEqual(m.inhibit, "SENSOR_TIMEOUT")
         b.advance(0.04)
         self.assertTrue(m.sensors_ready())
         e = self.a.measure("F1", 0.04, *scene(self.cfg, "wall", 0.17))
         b.send("uss/F1", 2, 0.04, e, e.receive_s)
         b.advance(0.055)
         self.assertFalse(m.sensors_ready())
+        self.assertEqual(m.inhibit, "NEAR_OBSTACLE")
 
     def test_reconstruction_only(self):
         b = self.b

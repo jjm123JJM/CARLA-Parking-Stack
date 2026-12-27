@@ -1,6 +1,6 @@
 # Town05 受限通道泊车
 
-[当前传感器和时序](sensors.md)已切换为 production。下文原全向雷达实验使用 --rig roof，四颗补盲实验使用 --rig dense。
+[当前传感器和时序](sensors.md)已切换为 production。
 
 ## 复现
 
@@ -8,15 +8,15 @@
 
 ```powershell
 python -m apa.apps.benchmark --suite motion --list
-python -m apa.apps.online --suite motion --case adjust --rig roof
-python -m apa.apps.online --suite motion --case only --select user --rig roof
-python -m apa.apps.benchmark --suite motion --rig roof
+python -m apa.apps.online --suite motion --case adjust
+python -m apa.apps.online --suite motion --case only --select user
+python -m apa.apps.benchmark --suite motion
 ```
 
 下列命令仅重新评分或复核已有记录。开发时按研究问题选场景，首轮 48 次与早期六场试验仅保留为研究证据。
 
 ```powershell
-python -m apa.apps.benchmark --suite motion --rescore --rig roof
+python -m apa.apps.benchmark --suite motion --rescore
 python -m apa.apps.diagnose aisle
 ```
 
@@ -28,7 +28,7 @@ python -m apa.apps.diagnose aisle
 4. [优化](../apa/planning/aisle.py)每个车位最多尝试三个初值。每段调节长度及七个曲率节点，距离场提供靠近障碍的惩罚。优化保持该初值的挡序，不能自行增加一挡。最终用 5 cm 栅格复核全车身和 8 cm 余量，任何禁行格都拒绝。得到首条合格轨迹后参与跨车位排序，不能保证换向最少或全局最优。
 5. 速度规划在每次换向前降至零。跟踪期间新回波进入扫掠区域会触发停车，清空后从当前后轴位姿重新求解。评分分别检查停稳、终点、碰撞、整车侵入其他车位的面积以及与邻车轮廓的距离。
 
-## Town05_Opt 定向试验
+## 历史 Town05_Opt 定向试验（旧传感器）
 
 本轮每场一次。四个泊入任务完成三个，另有一个占用拒绝任务。五次均无碰撞，三次入位均未侵入其他标注车位。邻车距离按仿真采样和轮廓量测，人工边界存在约 10 cm 标注容差。
 

@@ -128,18 +128,20 @@ class Bus:
         )
 
 
-def healthy(bus, params):
+def inhibit_reason(bus, params):
     if bus is None:
-        return True
+        return None
     if any(bus.latest(k) is None for k in ("nav", "camera", "lidar")):
-        return False
+        return "SENSOR_TIMEOUT"
     for key in params["ultrasonic"]["mounts"]:
         m = bus.latest("uss/" + key)
-        if m is None or m.value.status in ("fault", "blind", "presence"):
-            return False
-        if (
+        if m is None:
+            return "SENSOR_TIMEOUT"
+        if m.value.status in ("fault", "blind"):
+            return "SENSOR_FAULT"
+        if m.value.status == "presence" or (
             m.value.distance_m is not None
             and m.value.distance_m <= params["ultrasonic"]["stop_m"]
         ):
-            return False
-    return True
+            return "NEAR_OBSTACLE"
+    return None

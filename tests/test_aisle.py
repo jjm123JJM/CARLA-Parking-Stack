@@ -9,7 +9,7 @@ from apa.runtime.runner import inputs
 from apa.planning.target import select, restricted
 from apa.planning.aisle import candidates
 from apa.evaluation.aisle import measures
-from apa.evaluation.benchmark import load, score
+from apa.evaluation.benchmark import load
 
 
 class Aisle(unittest.TestCase):
@@ -154,17 +154,15 @@ class Aisle(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("APA_REQUIRE_REPLAY") == "1", "按需核查闭环记录")
     def test_audit(self):
-        d = Path("results/benchmarks/motion-robust")
-        if not (d / "manifest.json").exists() or not (d / "adjust_01").exists():
-            self.skipTest("无本地通道记录")
-        snap = load(d / "inputs.json")
-        for entry in load(d / "manifest.json")["runs"]:
-            r = score(d, entry, snap, 0.05)
+        from apa.evaluation.benchmark import score_run
+
+        for d in Path("results/trials").glob("wheel-*"):
+            r = score_run(d, load(d / "run.json"), load(d / "inputs.json"), 0.05)
             self.assertNotEqual(r["status"], "ERROR", r)
             if r["status"] == "PASS" and r["expect"] == "park":
                 self.assertEqual(r["max_other_m2"], 0)
                 self.assertGreaterEqual(r["min_gap_m"], 0.08)
-                events = load(d / entry["id"] / "summary.json")["events"]
+                events = load(d / "summary.json")["events"]
                 gears = [
                     x["name"] for x in events if x["name"] in {"FORWARD", "REVERSE"}
                 ]

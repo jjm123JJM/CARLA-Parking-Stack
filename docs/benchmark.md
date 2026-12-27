@@ -1,16 +1,18 @@
 # 自动泊车场景库 v1
 
-[当前传感器和时序](sensors.md)已切换为 production。下文原全向雷达实验使用 --rig roof，四颗补盲实验使用 --rig dense。
+[当前传感器和时序](sensors.md)已切换为 production。
 
 这里的标准是本项目的可执行测试约定。一个场景同时说明环境、车辆任务、何时干预和怎样判定。当前任务限定为平坦通道直行搜位、前进调整、倒入垂直车位。固定条件下重复执行用于观察波动，不代表随机交通分布或行业认证。
 
 ## 运行约定
 
-[受限通道套件](aisle.md)另有固定、手动、自主三种选位方式。以下 native 和 offsets 路径为首次采集路径。已有采集基准时重跑与重评都使用 results/trials 下同名目录。比较日常两组需在 compare_benchmarks 后追加 --trials 和 --rig roof。三个在线及配对入口统一默认 production，套件目录由 runtime.runner.batch_name 决定。融合配对固定观测地图，用同一空位集合评价边界精化。排除临停车辆占用的参考位，不将拒绝任务当作空位样本。无有效匹配时报告警告。
+[受限通道](aisle.md)支持指定、手选和自主选位。在线、批测及配对使用 production。配对固定地图和观测，比较边界精化，排除临停占用位和拒绝任务。
 
-默认 robust。单次 `python -m apa.apps.online --suite native --case crossing --rig roof` 与批量 `python -m apa.apps.benchmark --suite native --rig roof` 共用同一运行配置和评分器。显式传入 `--variant baseline` 选择基础对照。单次结果读取 results/online/score.json，批量读取 results/benchmarks/native-robust/scores.json，基础对照读取 results/benchmarks/native/scores.json。旧记录中的 passed 仅为历史自检字段，不参与判定。批次中单项 FAIL 仍会继续执行其余场景，需检查报告。
+默认 robust。单次 `python -m apa.apps.online --suite native --case crossing` 与批量 `python -m apa.apps.benchmark --suite native` 共用同一运行配置和评分器。显式传入 `--variant baseline` 选择基础对照。单次结果读取 results/online/score.json，批量读取 results/benchmarks/native-production-robust/scores.json，基础对照读取 results/benchmarks/native-production/scores.json。当前快照 schema 为 1，旧批次不能直接重评。批次中单项 FAIL 仍会继续执行其余场景，需检查报告。
 
-重复实验在两批命令中都加 `--repeat 3`。离线复核可用 `python -m apa.apps.benchmark --suite native --variant robust --rescore --rig roof`，替换方案名可检查对照组。重新评分更新本地报告，不执行驾驶。参见[实验报告](results.md)。
+重复实验在两批命令中都加 `--repeat 3`。离线复核可用 `python -m apa.apps.benchmark --suite native --variant robust --rescore`，替换方案名可检查对照组。重新评分更新本地报告，不执行驾驶。参见[实验报告](results.md)。
+
+评分使用逐帧参考位姿与估计位姿重算位置误差 P95。以车身平面速度和相邻帧位移速度的较大值核验末帧、换挡与保持。STOP 首帧仅看瞬时速度，上一段仍在制动。NO_TARGET 表示无可选空位，NO_FEASIBLE_PATH 表示未找到通过约束的路径。SENSOR_TIMEOUT、SENSOR_FAULT、NEAR_OBSTACLE 和 LOCALIZATION_UNRELIABLE 分别表示失时、传感器异常、近障和定位超限。
 
 ## 配置与坐标
 

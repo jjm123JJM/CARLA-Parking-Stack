@@ -18,33 +18,19 @@ def replay(folder, inputs, cfg):
     opt = inputs["parameters"]["search"]
     grid = GridSpec(**inputs["config"]["fusion"]["grid"])
     rows = load(folder / "slots.json")
-    # 固定同一张观测图，隔离边界算法。没有融合数据的历史批次走原有口径。
     params = inputs["parameters"]
-    model = None
-    if "fusion" in params:
-        model = Map(np.array(load(folder / "activation.json")["origin"]))
-        model.base = np.load(folder / "map.npy")
-        with np.load(folder / "evidence.npz") as evidence:
-            model.source = evidence["source"]
-        if "pose" not in rows[-1]:
-            poses = {
-                r["frame"]: r["pose"] for r in load(folder / "telemetry.json")["log"]
-            }
-            for r in rows:
-                r["pose"] = poses[r["sensor_frame"]]
+    model = Map(np.array(load(folder / "activation.json")["origin"]))
+    model.base = np.load(folder / "map.npy")
+    with np.load(folder / "evidence.npz") as evidence:
+        model.source = evidence["source"]
 
     def detect(images, enhanced):
-        options = dict(search=opt)
-        if model is not None:
-            options["fusion"] = params["fusion"]
+        options = dict(search=opt, fusion=params["fusion"])
         if enhanced:
             options["robust"] = cfg
         slots, _ = estimate(rows, images, grid, options)
-        if model is not None:
-            at_origin(slots, rows, model.origin)
-            classify(slots, model, params["occupancy"])
-        elif "pose" in rows[-1]:
-            at_origin(slots, rows, np.array(load(folder / "activation.json")["origin"]))
+        at_origin(slots, rows, model.origin)
+        classify(slots, model, params["occupancy"])
         return slots
 
     old = detect([], False)
@@ -140,9 +126,11 @@ def compare(base, robust):
     for key in ("suite", "server", "client", "version", "step_s", "planned", "repeat"):
         if a[key] != b[key]:
             raise ValueError(key)
-    if a.get("variant", "baseline") != "baseline" or b.get("variant") != "robust":
+    if a.get("variant") != "baseline" or b.get("variant") != "robust":
         raise ValueError("variant")
     ca, cb = [load(d / "inputs.json") for d in (base, robust)]
+    if any(s.get("schema") != 1 for s in (ca, cb)):
+        raise ValueError("配对需要当前格式的两个批次")
     cfg = cb["parameters"].get("robust")
     if (
         not cfg

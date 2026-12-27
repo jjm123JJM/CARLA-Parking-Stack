@@ -13,6 +13,8 @@ class Keyframes:
         self.phase = None
 
     def add(self, img, fix, imu, xyz, record):
+        if fix is None:
+            return
         # GPU 有延迟，真值、控制和点云均取拍摄帧，不能取收到图像的当前帧。
         row = record.log[-1]
         self.history.append(
@@ -55,7 +57,7 @@ class Keyframes:
                     for n, c in img.cameras.items()
                 },
             )
-        # 原始像素无损保存，点云为车体坐标 xyz。标签由离线程序独立投影。
+        # 原始像素无损保存，点云为车体坐标 xyz。采集不包含自动标签。
         np.savez(
             self.folder / f"{img.frame}.npz",
             xyz=points,

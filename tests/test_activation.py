@@ -19,11 +19,15 @@ class Activation(unittest.TestCase):
         m.pose = np.zeros(3)
         m.tick = Mock()
         m.buffer = Mock()
-        m.buffer.rows = [{}]
         m.buffer.freeze.return_value = Map(m.pose)
         m.estimator = Mock(return_value=([], 0.0))
         m.record = Mock()
-        m.params = {}
+        from apa.runtime.runner import inputs
+
+        m.params = inputs(case, "robust")["parameters"]
+        m.bus = None
+        m.buffer.views = []
+        m.buffer.rows = []
         m.t = 53
         m.search()
         self.assertEqual(m.buffer.image.call_count, 35)
@@ -31,6 +35,22 @@ class Activation(unittest.TestCase):
         for bad in (-1, 0.25, False):
             with self.assertRaises(ValueError):
                 validate(dict(case, search_m=bad))
+
+    def test_plan_failure_reasons(self):
+        for state, inhibit, expected in [
+            ("free", None, "NO_FEASIBLE_PATH"),
+            ("unknown", None, "NO_TARGET"),
+            ("occupied", None, "NO_TARGET"),
+            ("free", "LOCALIZATION_UNRELIABLE", "LOCALIZATION_UNRELIABLE"),
+        ]:
+            m = Mission.__new__(Mission)
+            m.search = Mock()
+            m.plan = Mock(return_value=None)
+            m.record = Mock()
+            m.slots = [dict(occupancy=state)]
+            m.inhibit = inhibit
+            m.run()
+            m.record.stop.assert_called_once_with(expected, m)
 
     def test_support(self):
         m = Map(np.zeros(3))

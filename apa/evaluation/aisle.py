@@ -54,7 +54,9 @@ def valid_sequence(events):
     return last == "REVERSE"
 
 
-def assess(d, case, row, inputs):
+def assess(d, case, row, inputs, dt):
+    from apa.evaluation.benchmark import reference_speed
+
     t = load(d / "telemetry.json")
     summary = load(d / "summary.json")
     first = summary["events"][0]["frame"] - t["log"][0]["frame"]
@@ -98,14 +100,9 @@ def assess(d, case, row, inputs):
         )
         return
     if row["outcome"] != "PARKED":
-        failures = load(d / "decisions.json")[0]
         if row["outcome"] == "NO_TARGET":
             row["reason"] = (
-                "指定区域无唯一匹配"
-                if not load(d / "selection.json")["candidates"]
-                else (
-                    "没有通过约束的轨迹" if "constrained" in failures.values() else "候选状态或几何不满足"
-                )
+                "候选占用或证据不足" if load(d / "selection.json")["candidates"] else "指定区域无唯一匹配"
             )
         return
     from apa.scenarios.catalog import record
@@ -127,8 +124,9 @@ def assess(d, case, row, inputs):
     directions = [
         x["name"] for x in summary["events"] if x["name"] in ("FORWARD", "REVERSE")
     ]
+    speeds = reference_speed(t, dt)
     stops = [
-        t["log"][i - 1]["speed"]
+        speeds[i - 1]
         for i, r in enumerate(t["log"])
         if i > 0 and r["phase"] == "SHIFT" and t["log"][i - 1]["phase"] != "SHIFT"
     ]

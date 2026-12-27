@@ -113,13 +113,8 @@ def solve(snap, observed, slots, cells, offset):
 
 
 def analyze(suite, key, scan=False):
-    d = BENCH / (suite + "-robust")
+    d = BENCH / (suite + "-production-robust")
     snap = load(d / "inputs.json")
-    # 早期不同邻车配置仅借用传感器输入。统一使用本次求解配置，检查车辆一致。
-    current = load(BENCH / "activation-robust" / "inputs.json")
-    if snap["config"]["rig"] != current["config"]["rig"]:
-        raise ValueError("车辆参数不一致")
-    snap = current
     f = d / (key + "_01")
     obs = load(f / "candidates.json")
     slots = select(obs, load(f / "selection.json")["request"])
@@ -173,15 +168,15 @@ def render(data, out):
     html = """<!DOCTYPE html><meta charset=utf-8><title>APA 局部泊车可行域</title>
     <style>body{max-width:1120px;margin:42px auto;background:#f6f8fb;color:#173348;font:16px/1.6 system-ui}table{border-spacing:4px}td,th{padding:7px 13px;background:white;text-align:center}td.ok{background:#bce9db}td.no{background:#ffdfcf}section{display:inline-block;vertical-align:top;margin-right:24px}h2{margin:24px 0 4px}</style>
     <h1>Town05 · 局部泊车可行域</h1><p>冻结目标和感知结果。绿色为求得轨迹，数字为换向次数。橙色为未求得。悬停查看耗时。参考图仅包含已知车辆轮廓，未表示全部物体。</p>
-    <h2>后轴起点扰动 · history</h2><p>列为纵向偏移（米）。上表改变横向偏移（米），下表改变航向（度），另一变量固定为零。</p>"""
+    <h2>后轴起点扰动 · partial</h2><p>列为纵向偏移（米）。上表改变横向偏移（米），下表改变航向（度），另一变量固定为零。</p>"""
     labels = {
         "sensed": "感知地图",
         "reference": "车辆轮廓参考",
         "inflated": "参考外扩 10 cm",
-        "direct": "去掉地面插值",
+        "direct": "直接回波",
     }
-    history = next(case for case in data if case["case"] == "history")
-    for key in ("sensed", "reference", "inflated"):
+    history = next(case for case in data if case["case"] == "partial")
+    for key in labels:
         html += f"<section><b>{labels[key]}</b>"
         for dim, values in [(1, [-1.4, -0.4, 0, 0.4, 1.4]), (2, [-20, -5, 0, 5, 20])]:
             html += (
@@ -239,18 +234,17 @@ def render(data, out):
 
 def main(argv=None):
     argparse.ArgumentParser().parse_args(argv)
-    data = [
-        analyze("activation", k, k == "history")
-        for k in ("stationary", "tilted", "history")
-    ]
+    data = [analyze("coverage", "partial", True)]
     for suite, keys in [
         ("aisle", ("adjacent",)),
         ("motion", ("adjust", "narrow")),
         ("approach", ("short", "medium", "tight")),
-        ("coverage", ("partial",)),
+        ("nearfield", ("stationary", "tilted")),
     ]:
         for k in keys:
-            if (BENCH / (suite + "-robust") / (k + "_01") / "map.npy").exists():
+            if (
+                BENCH / (suite + "-production-robust") / (k + "_01") / "map.npy"
+            ).exists():
                 data.append(analyze(suite, k))
     with experiment(ROOT / "results/diagnostics/feasibility") as out:
         write_json(out / "study.json", data)
