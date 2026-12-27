@@ -29,7 +29,8 @@ apps.diagnose → diagnostics
 | --- | --- |
 | runtime.transport | 实时与历史配对、传感器健康、规划有效期。消息序号按主题维护 |
 | odometry / localization | Odometry 传播车身状态与车角不确定性。PoseHistory 按帧和时间戳查询估计位姿。transform_xy 将历史点转至目标车体坐标 |
-| runtime.selection | 组装规划参数，终端交互与候选试算 |
+| runtime.selection | 组装规划参数与候选试算 |
+| apps.panel / runtime.driver | [驾驶员交互](driver.md)。窗口只读估计状态，运行时校验意图并仲裁控制权 |
 | mapping.live | Map 管理底图与近期障碍，MapSnapshot 给规划器提供同一版本只读地图和风险 |
 | runtime.mission | 任务生命周期。可在构造时注入 estimator、planner、controller、buffer_factory、tracker_factory |
 | runtime.observations | 在线与回放共享逐帧感知处理。SearchBuffer 负责按图像帧配对雷达，首次规划时锁定原点，支持注入地图工厂 |

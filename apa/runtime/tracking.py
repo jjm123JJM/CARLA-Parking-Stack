@@ -1,6 +1,7 @@
 """换挡、跟踪和受阻停车。执行器只用近期回波判定扫掠区是否可用。"""
 import numpy as np
 import cv2
+from apa.runtime.driver import Interrupt
 from apa.control import ticks, limited, exceeded, settled, TrackingState
 
 
@@ -36,8 +37,20 @@ class Tracker:
     def brake(self):
         if getattr(self.m, "inhibit", None):
             self.m.record.log[-1]["inhibit"] = self.m.inhibit
+        if self.m.driver:
+            self.m.driver.clear = 0
         self.m.event("BRAKE")
         self.m.phase = "BRAKE"
+        return False
+
+    def interrupted(self):
+        m = self.m
+        if m.driver:
+            m.driver.reverse = self.reverse
+            m.driver.poll(m, m.phase)
+            if m.driver.paused:
+                m.event("PAUSE")
+                return True
         return False
 
     def execute(self, plan, mask, attempt):
@@ -60,12 +73,21 @@ class Tracker:
                 raise RuntimeError("尚未停车")
             initial = m.controller(part, m.rear(), m.speed, self.p)
             for _ in range(ticks(self.p, "shift_s")):
+                if self.interrupted():
+                    m.event("SHIFT_ABORT")
+                    return self.brake()
                 self.step(steer=initial.state.steer)
             m.phase = "REVERSE" if self.reverse else "FORWARD"
             m.event(m.phase)
             previous = TrackingState(initial.state.progress, m.speed, self.steer)
             for _ in range(ticks(self.p, "segment_timeout_s")):
-                if not m.sensors_ready() or np.any(mask & m.map.active(m.t)):
+                if self.interrupted():
+                    return self.brake()
+                ready = m.sensors_ready()
+                if not ready and m.driver and m.inhibit != "NEAR_OBSTACLE":
+                    m.record.log[-1]["inhibit"] = m.inhibit
+                    raise Interrupt(m.inhibit)
+                if not ready or np.any(mask & m.map.active(m.t)):
                     return self.brake()
                 if getattr(m, "bus", None) is not None:
                     # 换挡可能超过有效期。必须有更新的位姿、传感器及完整扫掠复核。
@@ -95,6 +117,8 @@ class Tracker:
             else:
                 raise RuntimeError("跟踪超时")
             for _ in range(ticks(self.p, "settle_s")):
+                if self.interrupted():
+                    return self.brake()
                 self.step()
         return True
 
@@ -102,14 +126,35 @@ class Tracker:
         m = self.m
         clear = 0
         stopped_at = None
-        for _ in range(ticks(self.p, "hold_s")):
+        waiting = paused = 0
+        while waiting < ticks(self.p, "hold_s"):
+            if m.driver:
+                was = m.driver.paused
+                state = "PAUSED" if was and m.phase == "HOLD" else m.phase
+                if m.driver.poll(m, state):
+                    m.event("RESUME")
+                if not was and m.driver.paused:
+                    m.event("PAUSE")
+                if m.driver.paused:
+                    paused += 1
+                    if paused >= ticks(m.driver.p, "pause_s"):
+                        raise Interrupt("PAUSE_TIMEOUT")
+                else:
+                    waiting += 1
+            else:
+                waiting += 1
             self.step()
+            if m.driver:
+                m.record.log[-1]["paused"] = m.driver.paused
             if m.speed < self.p["hold_stop_mps"] and m.phase == "BRAKE":
                 m.phase = "HOLD"
                 m.event("STOP")
                 stopped_at = m.t
             m.intervention.update(m.t)
             ready = m.sensors_ready()
+            if m.driver and not ready and m.inhibit != "NEAR_OBSTACLE":
+                m.record.log[-1]["inhibit"] = m.inhibit
+                raise Interrupt(m.inhibit)
             hits = int(
                 np.count_nonzero((mask | (self.watch & self.novel)) & m.map.active(m.t))
             )
@@ -125,6 +170,10 @@ class Tracker:
             m.record.log[-1].update(
                 watch_hits=hits, inhibit=m.inhibit, clear_ticks=clear
             )
+            if m.driver:
+                m.driver.clear = clear
+                if m.driver.paused:
+                    continue
             if clear >= ticks(self.p, "clear_s"):
                 return True
         if m.speed < self.p["hold_stop_mps"]:

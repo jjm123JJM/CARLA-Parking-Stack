@@ -1,4 +1,4 @@
-"""规划参数装配、候选试算与终端选择。"""
+"""规划参数装配、候选试算与驾驶员选择。"""
 
 
 def options(p, risk):
@@ -33,18 +33,7 @@ def request_target(m, parking, cells, start):
             )
             state = why[key]
         preview[str(key)] = state
-        print(
-            key,
-            candidate["center_m"],
-            candidate["occupancy"],
-            state,
-            flush=True,
-        )
     m.record.save("preview", preview)
-    value = (
-        input("选择标记为 ok 的感知车位编号，直接回车取消泊车 ").strip() if "ok" in preview.values() else ""
-    )
-    return dict(
-        mode="track",
-        track=int(value) if value.isdecimal() and preview.get(value) == "ok" else None,
-    )
+    if not m.driver:
+        raise ValueError("手选模式需要驾驶员输入")
+    return dict(mode="track", track=m.driver.choose(m, preview))

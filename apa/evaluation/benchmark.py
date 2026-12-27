@@ -67,25 +67,39 @@ def recovery_valid(events, log, speed, policy, dt, stop_limit):
     # 用独立速度、障碍计数和抑制原因逐帧复算，不信任运行时累计值。
     first = log[0]["frame"]
     brake = stop = None
-    count = 0
+    pause = None
+    delay = 0
+    counts = [0, 0]
     required = round(policy["clear_s"] / dt)
     for e in events:
         frame = e["frame"] - first
-        if e["name"] == "BRAKE":
+        if e["name"] == "PAUSE":
+            if pause is not None:
+                return False
+            pause = frame
+        elif e["name"] == "RESUME":
+            if pause is None or stop is None or frame <= pause:
+                return False
+            delay += frame - pause
+            pause = None
+        elif e["name"] == "BRAKE":
             if brake is not None:
                 return False
             brake = frame
+            pause_started_brake = pause is not None
         elif e["name"] == "STOP":
             if brake is None or stop is not None or frame <= brake:
                 return False
             stop = frame
         elif e["name"] == "REPLAN":
-            count += 1
+            index = int(pause_started_brake) if brake is not None else 0
+            counts[index] += 1
             if (
                 stop is None
                 or frame - stop < required
-                or count > policy["max_replans"]
-                or frame - brake > round(policy["hold_s"] / dt)
+                or counts[index] > policy["max_replans"]
+                or pause is not None
+                or frame - brake - delay > round(policy["hold_s"] / dt)
                 or log[stop]["truth_speed_mps"] >= stop_limit
                 or np.any(speed[stop + 1 : frame + 1] >= stop_limit)
             ):
@@ -100,6 +114,7 @@ def recovery_valid(events, log, speed, policy, dt, stop_limit):
                 ):
                     return False
             brake = stop = None
+            delay = 0
         elif brake is not None and e["name"] in ("PARKED", "FORWARD", "REVERSE"):
             return False
     return brake is None or (stop is not None and events[-1]["name"] == "BLOCKED")
@@ -178,6 +193,26 @@ def evaluate(case, s, t, inputs, dt):
         time=duration <= limits["seconds"],
         stopped=speed[-1] < limits["stop_mps"],
     )
+    interactive = case.get("request", {}).get("mode") == "user"
+    interrupted = interactive and names[-1] not in ("PARKED", "BLOCKED")
+    if interactive:
+        # 显式暂停和环境等待单独报告，后者仍占用任务预算。
+        paused = sum(bool(r.get("paused")) for r in log) * dt
+        wait = sum(r["phase"] == "HOLD" and not r.get("paused") for r in log) * dt
+        metrics.update(
+            pause_s=paused, environment_wait_s=wait, active_s=duration - paused - wait
+        )
+        manual = sum(r["phase"] in ("ARMING", "MANUAL") for r in log) * dt
+        metrics["manual_s"] = manual
+        metrics["active_s"] -= manual
+        checks["time"] = (
+            duration - paused - manual <= limits["seconds"]
+            and manual <= inputs["parameters"]["driver"]["manual_s"] + 1e-9
+        )
+        if names[-1] == "ERROR":
+            checks.pop("stopped")
+        if interrupted:
+            checks["sequence"] = names[-1] == s.get("status") and "PARKED" not in names
     if "PLAN" in names:
         steering = np.array([r["control"].get("steer", 0.0) for r in log[at("PLAN") :]])
         checks["steering"] = bool(
@@ -187,11 +222,16 @@ def evaluate(case, s, t, inputs, dt):
                 <= inputs["parameters"]["tracking"]["steer_rate_s"] * dt + 1e-9
             )
         )
-    if "REPLAN" in names or ("BRAKE" in names and expect != "hold"):
-        checks["recovery"] = recovery_valid(
-            events, log, speed, inputs["parameters"]["tracking"], dt, limits["stop_mps"]
+    if "REPLAN" in names or ("BRAKE" in names and expect != "hold" and not interrupted):
+        prefix = (
+            events[: len(names) - names[::-1].index("REPLAN")]
+            if interrupted
+            else events
         )
-    if order and expect != "park":
+        checks["recovery"] = recovery_valid(
+            prefix, log, speed, inputs["parameters"]["tracking"], dt, limits["stop_mps"]
+        )
+    if order and expect != "park" and not interrupted:
         trigger = at(required[2])
         b = at("BRAKE")
         stop = at("STOP")
@@ -212,7 +252,7 @@ def evaluate(case, s, t, inputs, dt):
             )
             < limits["stop_mps"],
         )
-    if expect == "hold":
+    if not interrupted and expect == "hold":
         checks["blocked"] = (
             names[-1] == "BLOCKED"
             and not {"PARKED", "REPLAN", "REVERSE"}.intersection(names)
@@ -222,7 +262,7 @@ def evaluate(case, s, t, inputs, dt):
                 or (log[-1].get("inhibit") is None and log[-1].get("watch_hits", 0) > 0)
             )
         )
-    else:
+    elif not interrupted:
         checks["parked"] = names[-1] == "PARKED"
         if checks["parked"]:
             metrics.update(
@@ -289,13 +329,56 @@ def score_run(d, entry, inputs, dt):
         row.update(expect=case["expect"], map=case["scene"]["map"])
         if (d / "collision.json").exists():
             row["collisions"] = len(load(d / "collision.json"))
-        if entry["error"]:
-            return dict(row, reason=entry["error"])
+        emergency = bool(entry["error"])
+        if emergency:
+            if (d / "emergency.json").exists():
+                evidence = load(d / "emergency.json")
+                samples = evidence["samples"]
+                row["collisions"] = len(evidence["collisions"])
+                p = inputs["parameters"]
+                stable = round(
+                    p.get("driver", {}).get("stable_s", p["tracking"]["settle_s"]) / dt
+                )
+                confirmed = (
+                    len(samples) >= stable
+                    and all(
+                        0 <= x["speed_mps"] < p["tracking"]["stop_mps"]
+                        for x in samples[-stable:]
+                    )
+                    and all(
+                        b["frame"] == a["frame"] + 1
+                        for a, b in zip(samples, samples[1:])
+                    )
+                )
+                row.update(
+                    task="FAILED",
+                    outcome="ERROR",
+                    safety="STOPPED"
+                    if confirmed and evidence["confirmed"] and not row.get("collisions")
+                    else "UNCONFIRMED",
+                )
+                if samples:
+                    row["brake_observation_s"] = len(samples) * dt
+                    row["speed_end"] = samples[-1]["speed_mps"]
+            if not (
+                row.get("safety")
+                and (d / "summary.json").exists()
+                and case.get("request", {}).get("mode") == "user"
+            ):
+                return dict(row, reason=entry["error"])
+            emergency_safety = row["safety"]
+            emergency_speed = row.get("speed_end")
+
         cleanup = load(d / "cleanup.json")
         if not clean(cleanup):
             raise ValueError("清理失败")
-        plan = load(d / "planning.json")
-        row.update(planning_ms=max(plan) * 1000, plans=len(plan))
+        interactive = case.get("request", {}).get("mode") == "user"
+        if interactive:
+            from apa.evaluation.driver import assess as driver_assess
+        plan = load(d / "planning.json") if (d / "planning.json").exists() else []
+        if not plan and (not interactive or (d / "plans.json").exists()):
+            raise ValueError("缺少规划记录")
+        row.update(planning_ms=max(plan, default=0) * 1000, plans=len(plan))
         row.update(
             evaluate(
                 case, load(d / "summary.json"), load(d / "telemetry.json"), inputs, dt
@@ -310,7 +393,7 @@ def score_run(d, entry, inputs, dt):
             "NEAR_OBSTACLE",
         }:
             row["reason"] = row["outcome"]
-            if row["outcome"] == "NO_FEASIBLE_PATH":
+            if row["outcome"] == "NO_FEASIBLE_PATH" and plan:
                 reasons = load(d / "decisions.json")[-1]
                 if reasons:
                     row["reason"] += " / " + ", ".join(sorted(set(reasons.values())))
@@ -318,6 +401,17 @@ def score_run(d, entry, inputs, dt):
             from apa.evaluation.aisle import assess
 
             assess(d, case, row, inputs, dt)
+        if interactive:
+            driver_assess(d, row, case, inputs, dt)
+        if emergency:
+            # 异常时主遥测仅覆盖故障前缀，停车结论只采用独立制动序列。
+            row.update(
+                status="ERROR",
+                task="FAILED",
+                reason=entry["error"],
+                safety=emergency_safety,
+                speed_end=emergency_speed,
+            )
     except Exception as exc:
         row.update(status="ERROR", reason=str(exc))
     return row

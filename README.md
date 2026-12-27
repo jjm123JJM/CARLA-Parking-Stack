@@ -1,5 +1,7 @@
 # CARLA-Parking-Stack
 
+[驾驶员控制台与接管说明](docs/driver.md) · 启动 CARLA 后运行 `python -m apa.apps.online --suite driver --case choice --select user`。
+
 [V1.0 主线传感器与消息时序](docs/sensors.md) · 默认使用前向主雷达与 12 颗超声波。[局部多传感器融合与风险规划](docs/fusion.md)已通过 Town05 三个泊入与两个拒绝用例。下方演示沿用原全向雷达。
 
 [静止启动与近场观测](docs/nearfield.md)

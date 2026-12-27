@@ -35,16 +35,24 @@ def main():
         case["request"] = dict(mode=args.select)
     snapshot = inputs(case, args.variant, rig=args.rig, localization=args.localization)
     client = connect(case)
+    panel = None
+    if args.select == "user":
+        from apa.apps.panel import Panel
+
+        panel = Panel()
     result = run_single(
         client,
-        ROOT / ("results/online" + suffix),
+        ROOT / (("results/driver" if panel else "results/online") + suffix),
         args.suite,
         args.case,
         case,
         snapshot,
         args.variant,
+        panel=panel,
     )
-    if result["status"] != "PASS":
+    if panel:
+        panel.finish(result)
+    if result["status"] not in ("PASS", "STOPPED", "REJECTED"):
         raise SystemExit(1)
 
 

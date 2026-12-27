@@ -6,6 +6,30 @@ from apa.localization import local, rot, rear_pose
 from apa.planning.motion import footprint
 
 
+def video_rows(out, live, log, dt):
+    # 同步仿真结束后只等待在途 GPU 回调，不额外推动车辆或补造帧。
+    import time
+
+    deadline = time.monotonic() + 0.35
+    while log[-1]["frame"] not in live.video and time.monotonic() < deadline:
+        time.sleep(0.01)
+    end = len(log)
+    while end and log[end - 1]["frame"] not in live.video:
+        end -= 1
+    if not end or any(r["frame"] not in live.video for r in log[:end]):
+        raise RuntimeError("录像丢帧")
+    write_json(
+        out / "video.json",
+        dict(
+            first=log[0]["frame"],
+            last=log[end - 1]["frame"],
+            frames=end,
+            missing_tail_s=(len(log) - end) * dt,
+        ),
+    )
+    return log[:end]
+
+
 def finish(
     out,
     live,
@@ -77,7 +101,8 @@ def finish(
 
     last_view = None
     try:
-        for i, r in enumerate(log[:-7]):
+        recorded = video_rows(out, live, log, dt)
+        for i, r in enumerate(recorded):
             f = r["frame"]
             if f not in live.video:
                 raise RuntimeError("录像丢帧")
@@ -153,7 +178,7 @@ def finish(
             video.write(image)
             if i == event.get("STOP", -100) + 12:
                 save_image(out / "crossing.png", image)
-            if i == len(log) - 8:
+            if i == len(recorded) - 1:
                 save_image(out / "parked.png", image)
     finally:
         video.release()
@@ -166,7 +191,7 @@ def hold_video(out, live, log, dt):
     if not video.isOpened():
         raise RuntimeError("视频创建失败")
     try:
-        for row in log[:-7]:
+        for row in video_rows(out, live, log, dt):
             a = cv2.imdecode(live.video[row["frame"]], cv2.IMREAD_COLOR)
             cv2.rectangle(a, (0, 0), (720, 43), (34, 26, 19), -1)
             cv2.putText(

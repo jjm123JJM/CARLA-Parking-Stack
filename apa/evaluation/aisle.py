@@ -99,7 +99,15 @@ def assess(d, case, row, inputs, dt):
             status="PASS" if ok else "FAIL", reason="" if ok else "occupied goal"
         )
         return
-    if row["outcome"] not in {"PARKED", "BLOCKED"}:
+    partial = case["request"]["mode"] == "user" and row["outcome"] not in {
+        "PARKED",
+        "BLOCKED",
+    }
+    if partial and "PLAN" not in [e["name"] for e in summary["events"]]:
+        if row["plans"]:
+            row["reason"] = row["outcome"]
+        return
+    if not partial and row["outcome"] not in {"PARKED", "BLOCKED"}:
         if row["outcome"] == "NO_TARGET":
             row["reason"] = (
                 "候选占用或证据不足" if load(d / "selection.json")["candidates"] else "指定区域无唯一匹配"
@@ -112,6 +120,15 @@ def assess(d, case, row, inputs, dt):
     if set(native) != {r["id"] for r in labels if r["state"] == "occupied"}:
         raise ValueError("缺少原生静态车辆轮廓")
     boxes = {**native, **boxes}
+    if partial:
+        from apa.evaluation.benchmark import geometry
+
+        slot = load(d / "plans.json")[str(summary["events"][0]["frame"])]["slot"]
+        origin = np.asarray(t["truth"][first])
+        row["reference"] = geometry(
+            slot, origin, origin, inputs["config"]["rig"], labels
+        ).get("reference")
+
     row.update(
         measures(
             np.asarray(t["truth"][first:]),
@@ -138,15 +155,33 @@ def assess(d, case, row, inputs, dt):
         if e["name"].startswith("TARGET_")
     ]
     # 持续阻挡仍核查换挡与已行驶部分的车身轨迹，停稳保持无需满足泊入终态。
-    holding = row["outcome"] == "BLOCKED"
+    holding = row["outcome"] == "BLOCKED" or partial
     checks = dict(
         locked=bool(tracks)
-        and len(tracks) == row["replans"] + 1
+        and len(tracks)
+        == (len(load(d / "plans.json")) if partial else row["replans"] + 1)
         and len(set(tracks)) == 1
         and tracks[0] in selection["candidates"]
         and (holding or tracks[0] == t["slot"]["track_id"]),
-        shift=len(stops) == len(directions)
-        and max(stops, default=1) < case["limits"]["stop_mps"],
+        shift=(
+            (
+                partial
+                and len(directions)
+                <= len(stops)
+                <= len(directions)
+                + 1
+                + sum(e["name"] == "SHIFT_ABORT" for e in summary["events"])
+            )
+            or len(stops)
+            == len(directions)
+            + sum(
+                1
+                for e in summary["events"]
+                if e["name"] == "SHIFT_ABORT"
+                and t["log"][e["frame"] - t["log"][0]["frame"]]["phase"] == "SHIFT"
+            )
+        )
+        and max(stops, default=0 if partial else 1) < case["limits"]["stop_mps"],
         clearance=row["min_gap_m"] >= case["limits"]["margin_m"],
         line=row["max_other_m2"] <= 1e-5,
     )

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "map": "town05",
+  "template": "reverse",
+  "cases": [
+    {
+      "id": "choice",
+      "expect": "park",
+      "search_m": 0,
+      "layout": {
+        "traffic": "choice",
+        "target": "auto"
+      },
+      "ego_spawn": {
+        "y": -25.4232,
+        "yaw_deg": 90.48
+      }
+    },
+    {
+      "id": "unavailable",
+      "expect": "park",
+      "search_m": 0,
+      "layout": {
+        "traffic": "white",
+        "target": "auto"
+      },
+      "ego_spawn": {
+        "y": -25.4232,
+        "yaw_deg": 90.48
+      }
+    }
+  ]
+}

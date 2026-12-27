@@ -7,7 +7,7 @@ def configure(case, layout):
     traffic, target = layout["traffic"], layout["target"]
     if (
         case["scene"]["map"] != "Town05_Opt"
-        or traffic not in ("adjacent", "full", "narrow", "adjust", "white")
+        or traffic not in ("adjacent", "full", "narrow", "adjust", "white", "choice")
         or target not in ("P05", "P06", "auto", "B08")
     ):
         raise ValueError("不支持的通道实验")
@@ -26,6 +26,8 @@ def configure(case, layout):
                 y,
                 180,
             ]
+    if traffic == "choice":
+        del parked["P05"], parked["A07"]
     if traffic == "white":
         parked["P06"] = [-6.85, -27.19, 0]
         case["scene"]["parked_colors"] = {"P06": "255,255,255"}

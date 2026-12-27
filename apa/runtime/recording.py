@@ -6,7 +6,8 @@ from apa.evaluation.online import finish, hold_video
 
 
 class Recorder:
-    def __init__(self, out, live, dt):
+    def __init__(self, out, live, dt, *, keep_views=True):
+        self.keep_views = keep_views
         self.out, self.live, self.dt = out, live, dt
         self.log, self.truth, self.events = [], [], []
         self.times, self.decisions = [], []
@@ -54,11 +55,12 @@ class Recorder:
         self.save("candidates", slots)
         self.save("slots", buffer.rows)
         np.save(self.out / "map.npy", cells)
-        np.savez_compressed(
-            self.out / "views.npz",
-            bgr=[a for a, _ in buffer.views],
-            valid=[b for _, b in buffer.views],
-        )
+        if self.keep_views:
+            np.savez_compressed(
+                self.out / "views.npz",
+                bgr=[a for a, _ in buffer.views],
+                valid=[b for _, b in buffer.views],
+            )
         buffer.views.clear()
 
     def timed_plan(self, planner, *args):
@@ -119,7 +121,7 @@ class Recorder:
                 seconds=(len(self.log) - 1) * self.dt,
             ),
         )
-        if reason == "BLOCKED":
+        if reason == "BLOCKED" or (m.driver and len(self.log) > 12):
             hold_video(self.out, self.live, self.log, self.dt)
 
     def finish(self, m, slot, goal):

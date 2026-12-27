@@ -135,6 +135,27 @@ class Live:
         st.listening.append(cam)
         sensor("other.collision", {}, [0, 0, 0], lambda e: self.hits.append(e.frame))
 
+    def fail_safe(self, evidence, p):
+        # 感知或控制回调异常时不依赖定位链路，尽力维持制动直到清理。
+        v = self.car.get_control()
+        v.throttle = 0.0
+        v.brake = 1.0
+        self.car.apply_control(v)
+        dt = self.rig["step_s"]
+        cfg = p.get("driver", p["tracking"])
+        stable = 0
+        prev = self.car.get_location()
+        for _ in range(round(cfg.get("stop_timeout_s", p["tracking"]["hold_s"]) / dt)):
+            frame = self.st.world.tick()
+            loc = self.car.get_location()
+            speed = max(self.car.get_velocity().length(), loc.distance(prev) / dt)
+            evidence["samples"].append(dict(frame=frame, speed_mps=speed))
+            stable = stable + 1 if speed < p["tracking"]["stop_mps"] else 0
+            if stable >= round(cfg.get("stable_s", p["tracking"]["settle_s"]) / dt):
+                evidence["confirmed"] = True
+                return
+            prev = loc
+
     def pitch(self):
         return np.array([self.car.get_wheel_pitch_angle(i) for i in self.encoders])
 

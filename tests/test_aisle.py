@@ -101,7 +101,7 @@ class Aisle(unittest.TestCase):
         self.assertEqual(select([self.slot], dict(mode="track", track=11)), [self.slot])
 
     def test_user_lock(self):
-        from unittest.mock import Mock, patch
+        from unittest.mock import Mock
         from apa.runtime.mission import Mission
 
         m = Mission.__new__(Mission)
@@ -117,12 +117,12 @@ class Aisle(unittest.TestCase):
             dict(self.slot, occupancy="free"),
             dict(self.slot, track_id=17, occupancy="free"),
         ]
-        with patch("builtins.input", return_value="17") as prompt, patch(
-            "builtins.print"
-        ):
-            m.plan()
-            m.plan()
-        prompt.assert_called_once()
+        m.plan_id = 0
+        m.driver = Mock()
+        m.driver.choose.return_value = 17
+        m.plan()
+        m.plan()
+        m.driver.choose.assert_called_once_with(m, {"11": "constrained", "17": "ok"})
         self.assertEqual([s["track_id"] for s in m.slots], [17])
 
     def test_semantic(self):

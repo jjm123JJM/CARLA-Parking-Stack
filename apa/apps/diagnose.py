@@ -16,6 +16,7 @@ TOOLS = (
     "compare",
     "turning",
     "tracking",
+    "driver",
     "wheels",
     "closed_loop",
     "aisle",

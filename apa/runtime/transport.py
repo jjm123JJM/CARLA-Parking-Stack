@@ -40,6 +40,15 @@ class Bus:
         if cfg["capacity"] < 1 or cfg["plan_ttl_s"] <= 0:
             raise ValueError("无效缓存或规划有效期")
         for c in cfg["channels"].values():
+            if "drop_sequences" in c:
+                pair = c["drop_sequences"]
+                if (
+                    not isinstance(pair, list)
+                    or len(pair) != 2
+                    or any(type(k) is not int for k in pair)
+                    or not 1 <= pair[0] <= pair[1]
+                ):
+                    raise ValueError("通道中断序号无效")
             if (
                 not 0 <= c["loss"] <= 1
                 or min(c["jitter_s"], c["delay_s"]) < 0
@@ -53,6 +62,11 @@ class Bus:
         if ready < sampled:
             raise ValueError("接收早于采样")
         self.seq[topic] += 1
+        # 可复现的通道中断按发布序号注入，不向算法暴露故障标记。
+        window = c.get("drop_sequences")
+        if window and window[0] <= self.seq[topic] <= window[1]:
+            self.stats["lost"] += 1
+            return
         if self.rng.random() < c["loss"]:
             self.stats["lost"] += 1
             return

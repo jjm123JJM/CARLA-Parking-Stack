@@ -5,6 +5,7 @@ from apa.mapping.grid import returns
 from apa.localization import local, rear_pose, PoseHistory
 from apa.runtime.observations import SearchBuffer, finalize
 from apa.runtime.tracking import Tracker
+from apa.runtime.driver import Driver, Interrupt
 from apa.planning.online import choose
 from apa.control import command
 from apa.perception.refine import estimate
@@ -12,6 +13,8 @@ from apa.runtime.transport import inhibit_reason
 
 
 class Mission:
+    driver = None
+
     def __init__(
         self,
         session,
@@ -23,6 +26,7 @@ class Mission:
         intervention,
         record,
         *,
+        panel=None,
         keyframes=None,
         planner=choose,
         controller=command,
@@ -42,6 +46,7 @@ class Mission:
         self.buffer = buffer_factory(session, cfg, params)
         self.inhibit = None
         self.tracker_factory = tracker_factory
+        self.driver = Driver(panel, params["driver"]) if panel is not None else None
         self.phase = "SEARCH"
         self.request = case.get("request", {"mode": "auto"})
         self.locked = False
@@ -79,6 +84,10 @@ class Mission:
             img = None
         self.record.sample(t, self.pose, self.speed, control, self.phase)
         self.record.log[-1]["localization"] = self.nav.diagnostic
+        if self.driver:
+            self.record.log[-1]["owner"] = self.driver.owner
+            if self.phase == "SEARCH":
+                self.driver.poll(self, "SEARCH")
         if self.keyframes is not None:
             self.keyframes.add(img, fix, imu, xyz, self.record)
         return img
@@ -184,6 +193,16 @@ class Mission:
         if not self.locked:
             self.request = request_target(self, parking, snapshot.cells, start)
             self.observed = self.slots
+            if self.driver and self.request.get("track") is None:
+                # 不覆盖候选列表，保留每个车位的拒绝原因和终态视图。
+                self.record.save(
+                    "selection",
+                    dict(
+                        request=self.request, candidates=[], reason=self.driver.refusal
+                    ),
+                )
+                self.driver.poll(self, "UNAVAILABLE")
+                return None
             self.slots = select(self.slots, self.request)
             self.record.save(
                 "selection",
@@ -193,6 +212,8 @@ class Mission:
                 ),
             )
             self.locked = True
+        if self.driver and not self.plan_id:
+            self.driver.poll(self, "PLANNING")
         parking["observed"] = self.observed
         parking["aisle"] = p["aisle"]
         choice = self.record.timed_plan(
@@ -218,11 +239,21 @@ class Mission:
         return choice
 
     def run(self):
+        if not self.driver:
+            return self.park()
+        try:
+            self.park()
+        except Interrupt as exc:
+            self.driver.terminate(self, exc.args[0])
+        self.driver.finish(self, self.record.events[-1]["name"])
+
+    def park(self):
         self.search()
         choice = self.plan()
         if not choice:
             return self.record.stop(
                 getattr(self, "inhibit", None)
+                or (self.driver.refusal if self.driver else None)
                 or (
                     "NO_FEASIBLE_PATH"
                     if any(s["occupancy"] == "free" for s in self.slots)
@@ -233,13 +264,18 @@ class Mission:
         self.event("PLAN")
         tracker = self.tracker_factory(self)
         budget = self.params["tracking"]["max_replans"]
-        for attempt in range(budget + 1):
+        # 每类原因独立限次，同时保持总计算次数有界。
+        used = {"PAUSE": 0, "OBSTACLE": 0}
+        for attempt in range(2 * budget + 1):
             _, key, plan, slot, goal, mask = choice
             self.slots = [slot]
+            if self.driver:
+                self.driver.path = tuple(a["pose"][:, :2].copy() for a in plan)
             self.record.target(self, plan, slot)
             self.event("TARGET_" + str(key))
             if tracker.execute(plan, mask, attempt):
                 break
+            cause = "PAUSE" if self.driver and self.driver.paused else "OBSTACLE"
             if not tracker.wait(mask):
                 reason = (
                     "BLOCKED"
@@ -248,8 +284,11 @@ class Mission:
                 )
                 return self.record.stop(reason, self)
             # 仅停稳、连续净空且传感器有效时重新求解，保持原车位锁定。
-            if attempt >= budget:
+            used[cause] += 1
+            if used[cause] > budget:
                 return self.record.stop("REPLAN_LIMIT", self)
+            if self.driver:
+                self.driver.poll(self, "PLANNING")
             self.event("REPLAN")
             choice = self.plan(self.rear())
             if not choice:

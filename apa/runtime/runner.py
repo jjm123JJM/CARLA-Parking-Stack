@@ -70,6 +70,15 @@ def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
         and 0 < policy["exposure_limit"] <= policy["risk_limit"] <= 1
     ):
         raise ValueError("无效规划风险参数")
+    if case.get("request", {}).get("mode") == "user":
+        from apa.runtime.driver import validate_driver
+
+        params["driver"] = validate_driver(
+            json.loads(read(ROOT / "config/driver.json")),
+            STEP,
+            stop_mps=params["tracking"]["stop_mps"],
+            response_s=case["limits"]["max_stop_s"],
+        )
     return dict(
         **(
             {"evaluation_slots": record("maps", "town05_aisle_labels")["slots"]}
@@ -98,7 +107,7 @@ def connect(case):
     return c
 
 
-def execute(client, folder, key, case, snapshot, *, collect=False):
+def execute(client, folder, key, case, snapshot, *, collect=False, panel=None):
     from apa.runtime.keyframes import Keyframes
     from apa.adapters.session import session
     from apa.adapters.crossing import Intervention
@@ -129,7 +138,7 @@ def execute(client, folder, key, case, snapshot, *, collect=False):
             nav = Odometry(
                 Receiver(project, p["localization"]), cfg["rig"], p["localization"]
             )
-            recorder = Recorder(folder, live, STEP)
+            recorder = Recorder(folder, live, STEP, keep_views=panel is None or collect)
             mission = Mission(
                 st.id,
                 case,
@@ -139,11 +148,43 @@ def execute(client, folder, key, case, snapshot, *, collect=False):
                 nav,
                 Intervention(st, case, STEP),
                 recorder,
+                panel=panel,
                 keyframes=Keyframes(folder) if collect else None,
             )
             try:
                 mission.run()
+            except BaseException:
+                # 独立保存异常制动证据，次生故障不得覆盖原异常。
+                evidence = {"confirmed": False, "samples": []}
+                try:
+                    live.fail_safe(evidence, p)
+                except Exception as exc:
+                    evidence["error"] = str(exc)
+                try:
+                    evidence["collisions"] = list(live.hits)
+                    recorder.save("emergency", evidence)
+                    if mission.driver and recorder.log:
+                        # 故障帧可能没有完整定位数据，保留正常遥测前缀及独立制动序列。
+                        frame = recorder.log[-1]["frame"]
+                        recorder.event("ERROR", frame)
+                        mission.driver.finish(mission, "ERROR")
+                        recorder.save(
+                            "summary",
+                            dict(
+                                status="ERROR",
+                                events=recorder.events,
+                                collisions=live.hits,
+                            ),
+                        )
+                except OSError:
+                    # 原始故障仍通过 failure.txt 和调用栈报告。
+                    import logging
+
+                    logging.exception("异常停车证据写入失败")
+                raise
             finally:
+                if mission.driver:
+                    recorder.save("driver", mission.driver.history)
                 if not (folder / "telemetry.json").exists():
                     recorder.save(
                         "telemetry",
@@ -166,13 +207,13 @@ def execute(client, folder, key, case, snapshot, *, collect=False):
     return entry
 
 
-def run_single(client, target, suite, key, case, snapshot, variant):
+def run_single(client, target, suite, key, case, snapshot, variant, *, panel=None):
     from apa.storage import experiment
     from apa.evaluation.benchmark import score_run
 
     with experiment(target) as out:
         write_json(out / "inputs.json", snapshot)
-        entry = execute(client, out, key + "_01", case, snapshot)
+        entry = execute(client, out, key + "_01", case, snapshot, panel=panel)
         write_json(
             out / "run.json", dict(entry, variant=variant, suite=suite, step_s=STEP)
         )
