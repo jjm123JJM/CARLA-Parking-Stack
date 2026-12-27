@@ -28,6 +28,7 @@ class Observations:
 
 class SearchBuffer:
     def __init__(self, session, cfg, params, *, map_factory=Map):
+        self.near = params.get("nearfield", {})
         self.map_factory = map_factory
         self.session = session
         self.gap = params["tracking"]["ground_gap_m"]
@@ -35,11 +36,18 @@ class SearchBuffer:
         self.views = deque(maxlen=params["search"]["history_frames"])
         self.rows = []
         self.history = []
+        self.scan_poses = {}
         self.scans = {}
+        self.params = params
+        self.echoes = {}
 
     def scan(self, t, pose, points):
         self.scans[t] = points
-        self.scans.pop(t - 10, None)
+        self.scan_poses[t] = pose.copy()
+        while self.scans and next(iter(self.scans)) < t - 10:
+            key = next(iter(self.scans))
+            self.scans.pop(key)
+            self.scan_poses.pop(key)
         self.history.append(
             (t, pose, returns(points, self.sensor.rig, self.sensor.occ))
         )
@@ -56,6 +64,7 @@ class SearchBuffer:
             dict(
                 frame=i,
                 sensor_frame=img.frame,
+                pose=self.scan_poses[img.frame].tolist(),
                 time_s=img.snapshot_time_s,
                 slots=states,
             )
@@ -67,6 +76,38 @@ class SearchBuffer:
         m = self.map_factory(origin, self.gap)
         for t, pose, scan in self.history:
             m.add(t, pose, scan, True)
+        if "fusion" in self.params:
+            from apa.mapping.fusion import fuse
+
+            poses = [r["pose"] for r in self.rows[-len(self.views) :]]
+            fuse(
+                m,
+                self.views,
+                poses,
+                self.sensor.grid,
+                list(self.echoes.values()),
+                self.sensor.rig,
+                self.params,
+            )
+        if self.near.get("enabled"):
+            from apa.mapping.evidence import complete
+
+            complete(m, self.sensor.rig, self.near)
         self.history.clear()
         self.scans.clear()
+        self.scan_poses.clear()
         return m
+
+
+def finalize(slots, buffer, pose, environment, params):
+    """仅合并已证实占用的局部候选，禁止将短标线用于空位放行。"""
+    from apa.perception.refine import at_origin, occluded_candidates
+    from apa.mapping.fusion import classify
+
+    at_origin(slots, buffer.rows, pose)
+    if "fusion" in params:
+        partial = occluded_candidates(
+            buffer.rows, buffer.views, buffer.sensor.grid, params, pose, slots
+        )
+        classify(slots + partial, environment, params["occupancy"])
+        slots.extend(s for s in partial if s["occupancy"] == "occupied")

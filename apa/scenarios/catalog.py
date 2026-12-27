@@ -54,7 +54,7 @@ def expand(name="native"):
     cases = {}
     for raw in suite["cases"]:
         if set(raw) - set(
-            "id expect search_m speed_mps weather event ego_spawn".split()
+            "id expect search_m speed_mps weather event ego_spawn layout".split()
         ):
             raise ValueError("未知场景字段")
         case = deepcopy(base)
@@ -75,6 +75,10 @@ def expand(name="native"):
             obj.update(raw.get(f, {}))
         case["scene"]["weather"] = case.pop("weather")
         case.update(id=key, expect=raw["expect"])
+        if "layout" in raw:
+            from apa.scenarios.aisle import configure
+
+            configure(case, raw["layout"])
         validate(case)
         cases[key] = case
     return cases
@@ -87,7 +91,11 @@ def validate(case):
         ev["kind"], ""
     ) != case["expect"] or not case["expect"]:
         raise ValueError("事件与验收不符")
-    number(case["search_m"], 1, 10)
+    number(
+        case["search_m"],
+        0 if case["search_m"] == 0 and case["expect"] == "park" else 1,
+        12 if "request" in case else 10,
+    )
     number(case["speed_mps"], 0.2, 1.6)
     number(
         ev["speed_mps"],

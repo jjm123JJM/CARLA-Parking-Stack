@@ -1,0 +1,42 @@
+{
+  "mounts": [
+    [
+      2.46,
+      0,
+      0.56,
+      0
+    ],
+    [
+      -2.41,
+      0,
+      0.56,
+      180
+    ],
+    [
+      -0.65,
+      1.13,
+      0.68,
+      90
+    ],
+    [
+      -0.65,
+      -1.13,
+      0.68,
+      -90
+    ]
+  ],
+  "attributes": {
+    "channels": 32,
+    "range": 5,
+    "upper_fov": 5,
+    "lower_fov": -70,
+    "points_per_second": 640000,
+    "rotation_frequency": 20,
+    "noise_stddev": 0.012
+  },
+  "ground_probability": 0.28,
+  "hit_probability": 0.78,
+  "frame_cap": 4,
+  "bridge_m": 0.5,
+  "risk_weight_m": 1.0
+}

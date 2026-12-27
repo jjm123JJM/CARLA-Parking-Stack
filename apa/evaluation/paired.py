@@ -6,7 +6,9 @@ from apa.evaluation.benchmark import load, score, summarize
 from apa.evaluation.slots import iou
 
 from apa.localization import rot
-from apa.perception.refine import estimate
+from apa.perception.refine import estimate, at_origin
+from apa.mapping.fusion import classify
+from apa.mapping.live import Map
 from apa.planning.online import risk_goal
 
 
@@ -16,10 +18,39 @@ def replay(folder, inputs, cfg):
     opt = inputs["parameters"]["search"]
     grid = GridSpec(**inputs["config"]["fusion"]["grid"])
     rows = load(folder / "slots.json")
-    old, _ = estimate(rows, [], grid, dict(search=opt))
+    # 固定同一张观测图，隔离边界算法。没有融合数据的历史批次走原有口径。
+    params = inputs["parameters"]
+    model = None
+    if "fusion" in params:
+        model = Map(np.array(load(folder / "activation.json")["origin"]))
+        model.base = np.load(folder / "map.npy")
+        with np.load(folder / "evidence.npz") as evidence:
+            model.source = evidence["source"]
+        if "pose" not in rows[-1]:
+            poses = {
+                r["frame"]: r["pose"] for r in load(folder / "telemetry.json")["log"]
+            }
+            for r in rows:
+                r["pose"] = poses[r["sensor_frame"]]
+
+    def detect(images, enhanced):
+        options = dict(search=opt)
+        if model is not None:
+            options["fusion"] = params["fusion"]
+        if enhanced:
+            options["robust"] = cfg
+        slots, _ = estimate(rows, images, grid, options)
+        if model is not None:
+            at_origin(slots, rows, model.origin)
+            classify(slots, model, params["occupancy"])
+        elif "pose" in rows[-1]:
+            at_origin(slots, rows, np.array(load(folder / "activation.json")["origin"]))
+        return slots
+
+    old = detect([], False)
     with np.load(folder / "views.npz") as a:
         views = list(zip(a["bgr"], a["valid"], strict=True))
-    new, _ = estimate(rows, views, grid, dict(search=opt, robust=cfg))
+    new = detect(views, True)
     # 只在离线副本上扰动远端标线。按帧循环左移、原位、右移，空出的像素标成无效。
     noisy = []
     steps = max(1, round(0.08 / grid.resolution_m))
@@ -33,7 +64,7 @@ def replay(folder, inputs, cfg):
         mask[region] = np.roll(valid, dx, axis=1)[region]
         mask[:, :steps] = mask[:, -steps:] = False
         noisy.append((canvas, mask))
-    perturbed, _ = estimate(rows, noisy, grid, dict(search=opt, robust=cfg))
+    perturbed = detect(noisy, True)
     # 真值只用于事后匹配。NO_TARGET 同样有搜位结束帧，不能排除失败案例。
     t = load(folder / "telemetry.json")
     idx = load(folder / "summary.json")["events"][0]["frame"] - t["log"][0]["frame"]
@@ -44,8 +75,13 @@ def replay(folder, inputs, cfg):
 
     result = []
     used = set()
-    for ref in inputs["reference"]["slots"]:
-        if ref["state"] != "free":
+    parked = (
+        set(load(folder / "parked_actors.json"))
+        if (folder / "parked_actors.json").exists()
+        else set()
+    )
+    for ref in inputs.get("evaluation_slots", inputs["reference"]["slots"]):
+        if ref["state"] != "free" or ref["id"] in parked:
             continue
         q = np.asarray(ref["corners"])
         pairs = [
@@ -66,7 +102,7 @@ def replay(folder, inputs, cfg):
                 baseline_depth=a["depth_m"],
                 baseline_iou=overlap,
                 reference_depth=float(np.linalg.norm(q[2] - q[1])),
-                frames=b["edge_frames"],
+                frames=b.get("edge_frames", 0),
             )
         )
         if b["occupancy"] == "free":
@@ -140,6 +176,8 @@ def compare(base, robust):
     valid = [m for m in matches if "robust_iou" in m]
     # 固定同一匹配集合，另报未能细化的数量，避免把拒绝样本从分母中隐藏。
     metrics = dict(matched=len(matches), refined=len(valid))
+    if not matches:
+        metrics["warning"] = "没有可配对空位，不能比较边界精度"
     for method in ("baseline", "robust"):
         if valid:
             metrics[method] = dict(
@@ -241,6 +279,7 @@ def html(data, suite):
         note += f'原本通过几何门槛的 {metrics["eligible"]} 次中，加入抖动并沿用初检缓冲时仍通过 {metrics["jitter_fixed_eligible"]} 次，新缓冲拒绝 {metrics["jitter_rejected"]} 次。'
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>APA · 配对评测</title>
     <style>body{{margin:4vw;color:#19324a;background:#f1f5f8;font:15px system-ui}}table{{width:100%;border-collapse:collapse;background:white;font-variant-numeric:tabular-nums;white-space:nowrap}}td,th{{padding:10px;text-align:right}}tr:nth-child(even){{background:#e0efee}}th{{background:#19324a;color:white}}a{{color:#08635c}}div{{overflow:auto}}p{{line-height:1.8}}</style>
+    <p>{escape(data["perception"].get("warning",""))}</p>
     <h1>自动泊车对比 · {suite}</h1>
     <p><a href="../{suite}/report.html">基线录像与报告</a>　{total("baseline")}<br>
     <a href="../{suite}-robust/report.html">优化录像与报告</a>　{total("robust")}</p>

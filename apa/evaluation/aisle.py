@@ -1,0 +1,157 @@
+"""独立量测实际车身、临停邻车和停车标线。"""
+import numpy as np
+import cv2
+from apa.localization import rear_pose
+from apa.planning.motion import footprint
+from apa.evaluation.benchmark import load
+
+
+def measures(truth, vehicle, labels, boxes, target):
+    path = np.stack([rear_pose(p, np.zeros(3), vehicle) for p in truth])
+    bodies = footprint(path, vehicle).astype(np.float32)
+    intrusions = {}
+    for ref in labels:
+        if ref["id"] == target:
+            continue
+        q = np.asarray(ref["corners"], np.float32)
+        area = max(cv2.intersectConvexConvex(b, q)[0] for b in bodies)
+        if area > 1.0e-5:
+            intrusions[ref["id"]] = float(area)
+    # 凸多边形不相交时，最小距离必在一方顶点与另一方边之间。
+    gap = float("inf")
+    for verts in boxes.values():
+        q = cv2.convexHull(np.asarray(verts, np.float32)).reshape(-1, 2)
+        for b in bodies:
+            if cv2.intersectConvexConvex(b, q)[0] > 0:
+                gap = 0.0
+                break
+            gap = min(
+                gap,
+                *[
+                    -cv2.pointPolygonTest(u, tuple(pt), True)
+                    for u, w in ((b, q), (q, b))
+                    for pt in w
+                ],
+            )
+    return dict(
+        max_other_m2=max(intrusions.values(), default=0.0),
+        entered=",".join(sorted(intrusions)),
+        min_gap_m=gap if boxes else None,
+    )
+
+
+def valid_sequence(events):
+    # 重规划可能从刚才中断的同一挡继续，不能把重新起步误判为换挡。
+    last = None
+    for e in events:
+        name = e["name"]
+        if name == "REPLAN":
+            last = None
+        elif name in ("FORWARD", "REVERSE"):
+            if name == last:
+                return False
+            last = name
+    return last == "REVERSE"
+
+
+def assess(d, case, row, inputs):
+    t = load(d / "telemetry.json")
+    summary = load(d / "summary.json")
+    first = summary["events"][0]["frame"] - t["log"][0]["frame"]
+    boxes = load(d / "parked_actors.json")
+    if set(boxes) != set(case["scene"]["parked"]):
+        raise ValueError("邻车布设与任务不符")
+    wanted = case["layout"]["target"]
+    row.update(requested=wanted, mode=case["request"]["mode"])
+    if case["reject_occupied"]:
+        from apa.evaluation.slots import iou
+        from apa.localization import rot
+
+        origin = np.asarray(t["truth"][first])
+        ref = next(s for s in inputs["evaluation_slots"] if s["id"] == wanted)
+        chosen = load(d / "selection.json")["candidates"]
+        detected = [s for s in load(d / "candidates.json") if s["track_id"] in chosen]
+        occupied = (
+            (ref["state"] == "occupied" or wanted in boxes)
+            and len(detected) == 1
+            and detected[0]["occupancy"] == "occupied"
+            and iou(
+                np.array(detected[0]["corners_m"]) @ rot(origin[2]) + origin[:2],
+                np.array(ref["corners"]),
+            )
+            >= 0.65
+        )
+        row["occupied_verified"] = occupied
+        # 拒绝负例不计作泊入。须匹配到真实占用的车位，漏检不算通过。
+        row["expect"] = "reject"
+        ok = (
+            occupied
+            and row["outcome"] == "NO_TARGET"
+            and row["collisions"] == 0
+            and row["shifts"] == 0
+            and row["speed_end"] < case["limits"]["stop_mps"]
+            and row["seconds"] <= case["limits"]["seconds"]
+            and len(summary["events"]) == 1
+        )
+        row.update(
+            status="PASS" if ok else "FAIL", reason="" if ok else "occupied goal"
+        )
+        return
+    if row["outcome"] != "PARKED":
+        failures = load(d / "decisions.json")[0]
+        if row["outcome"] == "NO_TARGET":
+            row["reason"] = (
+                "指定区域无唯一匹配"
+                if not load(d / "selection.json")["candidates"]
+                else (
+                    "没有通过约束的轨迹" if "constrained" in failures.values() else "候选状态或几何不满足"
+                )
+            )
+        return
+    from apa.scenarios.catalog import record
+
+    native = record("maps", "town05_parked")
+    labels = inputs["evaluation_slots"]
+    if set(native) != {r["id"] for r in labels if r["state"] == "occupied"}:
+        raise ValueError("缺少原生静态车辆轮廓")
+    boxes = {**native, **boxes}
+    row.update(
+        measures(
+            np.asarray(t["truth"][first:]),
+            inputs["config"]["rig"],
+            labels,
+            boxes,
+            row.get("reference"),
+        )
+    )
+    directions = [
+        x["name"] for x in summary["events"] if x["name"] in ("FORWARD", "REVERSE")
+    ]
+    stops = [
+        t["log"][i - 1]["speed"]
+        for i, r in enumerate(t["log"])
+        if i > 0 and r["phase"] == "SHIFT" and t["log"][i - 1]["phase"] != "SHIFT"
+    ]
+    row["shift_entry_mps"] = max(stops, default=None)
+    selection = load(d / "selection.json")
+    tracks = [
+        int(e["name"].split("_")[1])
+        for e in summary["events"]
+        if e["name"].startswith("TARGET_")
+    ]
+    checks = dict(
+        locked=bool(tracks)
+        and len(set(tracks)) == 1
+        and tracks[0] in selection["candidates"]
+        and tracks[0] == t["slot"]["track_id"],
+        target=(wanted == "auto" or row.get("reference") == wanted)
+        and row.get("reference") not in boxes,
+        sequence=valid_sequence(summary["events"]),
+        shift=len(stops) == len(directions)
+        and max(stops, default=1) < case["limits"]["stop_mps"],
+        clearance=row["min_gap_m"] >= case["limits"]["margin_m"],
+        line=row["max_other_m2"] <= 1e-5,
+    )
+    for key, ok in checks.items():
+        if not ok:
+            row.update(status="FAIL", reason=(row["reason"] + ", " + key).strip(", "))

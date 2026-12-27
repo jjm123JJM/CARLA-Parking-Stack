@@ -72,7 +72,7 @@ def evaluate(case, s, t, inputs, dt):
         return times[names.index(name)]
 
     required = {
-        "park": "PLAN FORWARD REVERSE PARKED",
+        "park": "PLAN REVERSE PARKED",
         "stop_replan_park": "PLAN FORWARD CROSSING BRAKE STOP REPLAN REVERSE PARKED",
         "hold": "PLAN FORWARD BLOCK BRAKE STOP BLOCKED",
     }[expect].split()
@@ -94,7 +94,7 @@ def evaluate(case, s, t, inputs, dt):
         metrics["localization_p95_m"] = float(
             np.percentile(np.linalg.norm(estimates[:, :2] - truth[:, :2], axis=1), 95)
         )
-    gears = [False] + [n == "REVERSE" for n in names if n in ("FORWARD", "REVERSE")]
+    gears = [n == "REVERSE" for n in names if n in ("FORWARD", "REVERSE")]
     metrics["shifts"] = sum(a != b for a, b in zip(gears, gears[1:]))
     checks = dict(
         sequence=order,
@@ -213,6 +213,10 @@ def score_run(d, entry, inputs, dt):
                 reasons = {}
             if reasons and all(v == "margin" for v in reasons.values()):
                 row["reason"] = f"{len(reasons)} 个空位候选均未通过几何余量检查"
+        if "layout" in case:
+            from apa.evaluation.aisle import assess
+
+            assess(d, case, row, inputs)
     except Exception as exc:
         row.update(status="ERROR", reason=str(exc))
     return row
@@ -231,6 +235,11 @@ def summarize(rows, planned):
         all_cases=count(rows),
         parking=count([r for r in rows if r["expect"] in ("park", "stop_replan_park")]),
         hold=count([r for r in rows if r["expect"] == "hold"]),
+        **(
+            {"reject": count([r for r in rows if r["expect"] == "reject"])}
+            if any(r["expect"] == "reject" for r in rows)
+            else {}
+        ),
     )
 
 
@@ -254,3 +263,7 @@ def report(folder):
     from apa.evaluation.dashboard import render
 
     render(folder, manifest, stats, rows, inputs["reference"]["tolerance_m"])
+    if "evaluation_slots" in inputs:
+        from apa.evaluation.aisle_view import render as maneuvers
+
+        maneuvers(folder, rows, inputs)

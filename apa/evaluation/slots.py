@@ -66,3 +66,13 @@ def evaluate(rows, predictions, grid, refs, threshold):
         ),
         frames,
     )
+
+
+def ordered(corners, aisle_x):
+    # Town05 两排沿世界 y 延伸。入口是靠近通道的短边，按世界 y 递增排序。
+    q = np.asarray(corners, float)
+    if abs(q[2:, 0].mean() - aisle_x) < abs(q[:2, 0].mean() - aisle_x):
+        q = q[::-1]
+    if q[0, 1] > q[1, 1]:
+        q = q[[1, 0, 3, 2]]
+    return q

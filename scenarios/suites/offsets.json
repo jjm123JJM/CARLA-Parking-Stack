@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "map": "town05",
+  "template": "reverse",
+  "cases": [
+    {"id":"left","expect":"park","ego_spawn":{"x":-1.3}},
+    {"id":"right","expect":"park","ego_spawn":{"x":-1.7}},
+    {"id":"yaw_minus","expect":"park","ego_spawn":{"yaw_deg":87}},
+    {"id":"yaw_plus","expect":"park","ego_spawn":{"yaw_deg":93}}
+  ]
+}

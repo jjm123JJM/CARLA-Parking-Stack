@@ -6,7 +6,7 @@ Private research software for closed-loop reverse parking in CARLA 0.9.16. No op
 
 ![A pedestrian crosses the planned path in Town05](assets/parking_demo.gif)
 
-The vehicle searches a straight aisle using four rigid RGB cameras, a 64-channel LiDAR, GNSS and an IMU. It detects markings in a bird’s-eye view, checks ground coverage and selects a feasible slot. Hybrid A* with Reeds–Shepp connections produces a path. The controller follows the smoothed path using curvature feedforward and Pure Pursuit feedback. After a blockage clears, planning restarts from the current rear axle pose using the updated map and the original slot candidates.
+The vehicle searches a straight aisle using four rigid RGB cameras, a 64-channel LiDAR, GNSS and an IMU. It detects markings in a bird’s-eye view, checks ground coverage and selects a feasible slot. Hybrid A* with Reeds–Shepp connections produces a path. The controller follows the smoothed path using curvature feedforward and Pure Pursuit feedback. After a blockage clears, planning restarts from the current rear axle pose using the updated map and the locked target.
 
 ## Run locally
 
@@ -30,4 +30,4 @@ Inspect `results/online/score.json` and `results/online/online.mp4`. Runs replac
 
 ## Scope
 
-In the recorded native suite, robust passed three parking tasks and one sustained-stop task. Baseline passed two parking tasks and the sustained stop. Each condition ran once. The demonstration above is a separate run. Flat ground, idealized localization, synchronous simulation and a single direction change limit generalization. Real-time performance and physical vehicle operation are unverified. RoadRunner support currently consists of a configuration example.
+The default production rig uses four cameras, one forward LiDAR and twelve ultrasonic probes. See [fusion experiments](fusion.md). The following results use the historical roof rig. Across 48 runs in one Town05 aisle, robust passed 12 of 21 parking tasks and all three sustained stops. Baseline passed 9 of 21 parking tasks and ended before the intervention in all three sustained-stop scenarios. Neither method passed the ±3° initial heading cases. No collisions were recorded. The demo is separate. The [development dataset](field.md) shares physical spaces across all runs. Sensor perturbations were evaluated offline. Flat ground, idealized localization, synchronous simulation and a single direction change in that benchmark limit generalization. Real-time performance and physical vehicle operation are unverified. The [motion trials](aisle.md) include a five-direction-change maneuver. Custom RoadRunner maps are outside the V1.0 scope.

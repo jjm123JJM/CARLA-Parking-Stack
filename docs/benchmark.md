@@ -1,12 +1,16 @@
 # 自动泊车场景库 v1
 
+[当前传感器和时序](sensors.md)已切换为 production。下文原全向雷达实验使用 --rig roof，四颗补盲实验使用 --rig dense。
+
 这里的标准是本项目的可执行测试约定。一个场景同时说明环境、车辆任务、何时干预和怎样判定。当前任务限定为平坦通道直行搜位、前进调整、倒入垂直车位。固定条件下重复执行用于观察波动，不代表随机交通分布或行业认证。
 
 ## 运行约定
 
-默认 robust。单次 `python -m apa.apps.online --suite native --case crossing` 与批量 `python -m apa.apps.benchmark --suite native` 共用同一运行配置和评分器。显式传入 `--variant baseline` 选择基础对照。单次结果读取 results/online/score.json，批量读取 results/benchmarks/native-robust/scores.json，基础对照读取 results/benchmarks/native/scores.json。旧记录中的 passed 仅为历史自检字段，不参与判定。批次中单项 FAIL 仍会继续执行其余场景，需检查报告。
+[受限通道套件](aisle.md)另有固定、手动、自主三种选位方式。以下 native 和 offsets 路径为首次采集路径。已有采集基准时重跑与重评都使用 results/trials 下同名目录。比较日常两组需在 compare_benchmarks 后追加 --trials 和 --rig roof。三个在线及配对入口统一默认 production，套件目录由 runtime.runner.batch_name 决定。融合配对固定观测地图，用同一空位集合评价边界精化。排除临停车辆占用的参考位，不将拒绝任务当作空位样本。无有效匹配时报告警告。
 
-重复实验在两批命令中都加 `--repeat 3`。离线复核可用 `python -m apa.apps.benchmark --suite native --variant robust --rescore`，替换方案名可检查对照组。重新评分更新本地报告，不执行驾驶。参见[实验报告](results.md)。
+默认 robust。单次 `python -m apa.apps.online --suite native --case crossing --rig roof` 与批量 `python -m apa.apps.benchmark --suite native --rig roof` 共用同一运行配置和评分器。显式传入 `--variant baseline` 选择基础对照。单次结果读取 results/online/score.json，批量读取 results/benchmarks/native-robust/scores.json，基础对照读取 results/benchmarks/native/scores.json。旧记录中的 passed 仅为历史自检字段，不参与判定。批次中单项 FAIL 仍会继续执行其余场景，需检查报告。
+
+重复实验在两批命令中都加 `--repeat 3`。离线复核可用 `python -m apa.apps.benchmark --suite native --variant robust --rescore --rig roof`，替换方案名可检查对照组。重新评分更新本地报告，不执行驾驶。参见[实验报告](results.md)。
 
 ## 配置与坐标
 
@@ -54,3 +58,6 @@ manifest.json 记录 CARLA 版本、时间步、会话、异常和墙钟耗时�
 每批 views.npz 保存末段 BEV 图像与有效掩膜，顺序对应 slots.json 尾部。优化批次另存 candidates.json 和 refinement_s.json。报告比较独立闭环结果，同时在基线原图上固定检测、关联和占用，比较同一参考车位的深度与 IoU。统计仅覆盖匹配成功的空闲候选，不能推断漏检率。车位边界定义与人工参考存在偏差，标注容差约 10 cm。
 
 离线压力测试在末段 BEV 横向绝对距离超过 6 m 的区域循环平移 −2、0、+2 个栅格（默认换算为 −8、0、+8 cm），保留入口与关联结果，重估边界并检查净余量。对同一扰动后几何分别使用未扰动初检的最大离散度作为固定缓冲和新的分边缓冲，隔离缓冲策略的影响。该注入模拟底线抖动，只测几何门槛，不代表 CARLA 闭环故障测试。图像细化只在搜位结束执行一次，计时不含采集与写盘。规划耗时包含所有候选的搜索和验证，仿真时间不含同步暂停时的计算等待。
+
+
+开发期间按问题挑选场景，首轮采集仅作研究资料。当前[动作规划实验](aisle.md)沿用原有安全和精度阈值，换向次数仅统计相邻行驶方向发生改变，重规划后同挡起步不增加次数。

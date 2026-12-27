@@ -1,8 +1,15 @@
 # 架构与模块替换
 
+[多传感器建图、遮挡与风险规划](fusion.md) · [当前传感器和时序](sensors.md)已切换为 production。下文原全向雷达实验使用 --rig roof，四颗补盲实验使用 --rig dense。
+
+[静止启动与可选近场补盲](nearfield.md)
+
+
 [按运行顺序阅读在线主程序](runtime.md) · [变更与验证指南](../CONTRIBUTING.md)
 
 ## 当前主链路
+
+所有在线任务共用[受限通道规划器](aisle.md)。layout 只展开布景、选位和事后评价。零行驶距离的启动与历史观测走同一感知与规划接口，见[启动与建图](activation.md)。
 
 ```text
 apps.online / apps.benchmark
@@ -16,10 +23,14 @@ apps.compare_benchmarks → evaluation.paired
 apps.diagnose → diagnostics
 ```
 
-同一场景由 runner 读取一次算法配置与独立参考。Mission 只接收算法参数与运行条件，参考几何仅在离线评分使用。单次和批测共用 execute，结束会话后由 score_run 判断。默认 robust，显式 baseline 只关闭边界增强和风险代价。两者都使用相同的场景模板、车辆和控制限制。配置拒绝尚未适配的时钟和两级规划分辨率。
+同一场景由 runner 读取一次算法配置与独立参考。Mission 只接收算法参数与运行条件，参考几何仅在离线评分使用。单次和批测共用 execute，结束会话后由 score_run 判断。默认 robust，显式 baseline 关闭边界精化与车位边界风险项。production 下两种算法均保留融合地图、地图风险优化与整车检查。两者都使用相同的场景模板、车辆和控制限制。配置拒绝尚未适配的时钟和两级规划分辨率。
 
 | 边界 | 职责与替换位置 |
 | --- | --- |
+| runtime.transport | 实时与历史配对、传感器健康、规划有效期。消息序号按主题维护 |
+| localization | PoseHistory 按帧和时间戳查询估计位姿。transform_xy 将历史点转至目标车体坐标 |
+| runtime.selection | 组装规划参数，终端交互与候选试算 |
+| mapping.live | Map 管理底图与近期障碍，MapSnapshot 给规划器提供同一版本只读地图和风险 |
 | runtime.mission | 任务生命周期。可在构造时注入 estimator、planner、controller、buffer_factory、tracker_factory |
 | runtime.observations | 在线与回放共享逐帧感知处理。SearchBuffer 负责按图像帧配对雷达，首次规划时锁定原点，支持注入地图工厂 |
 | mapping | grid 统一点云分类、地面填充和位移估计。history 处理栅格平移，dense 处理静态原始点云，live 处理带时效的动态回波。三者输入和时间假设不同 |
@@ -210,7 +221,7 @@ adapters.drive.record 可选同步车顶雷达。原生 ray_cast 64 线、20 Hz�
 
 - runtime.mission 驱动同一辆车从固定起点沿通道搜索约 6.4 m。adapters.live 按仿真帧同步 GNSS、IMU 和雷达，20 Hz。四路 RGB 按编号组装，搜位时只使用已完整返回的最新一组并匹配同帧雷达。车位跟踪使用处理序号和原始时间戳，图像延迟超过 6 步拒绝过期组。停车后冻结候选几何，泊车期继续用雷达更新地图。该试验只在泊车阶段注入障碍。
 - localization.Navigator 在在线闭环中使用当前地图出生点附近的局部基向量换算原生 GNSS，按时间差分求速度，航向来自 IMU 罗盘。默认零噪声，相当于理想定位输入，没有模拟遮挡、多径与漂移。车辆初次落地静止检查沿用仿真接口，行驶控制用传感器，真值记录与俯视相机只用于评估。不能把极小的定位差异解释为真实 GNSS 精度。
-- 以搜位结束时的车体坐标系为固定局部参考，聚合点云。静态障碍保留，距实测地面 10 cm 内的未知格可插补。新障碍保留 6 个仿真步。planning.online 用 20 cm 粗图搜索，再以 5 cm 细图复核平滑路径整车扫掠。只接受前进后倒车的一次换挡路径。profile 可从当前后轴位姿重新积分。
+- 以搜位结束时的车体坐标系为固定局部参考，聚合点云。静态障碍保留，距实测地面 10 cm 内的未知格可插补。新障碍保留 6 个仿真步。planning.online 统一调用[受限空间搜索和优化](aisle.md)，在 5 cm 图上检查整车扫掠。换向顺序由搜索产生，重规划沿用目标并更新后轴起点。
 - adapters.crossing 在首次规划后车辆前进时生成仿真行人，以 1.25 m/s 横穿，76 步后由场景脚本清理。控制器不读行人位姿，依据雷达新回波与路径的重合停车。等待路径及周边新增障碍连续 32 步清空后再搜索，持续阻挡超时退出。未实现语义分类、行人轨迹预测或绕行策略。没有测试长期静止后被遮挡的障碍物。
 - evaluation.online 在停车后输出原始测量与录像，录像略去末尾 7 个静止步等待 GPU 回调。独立评分条件见[评测约定](benchmark.md)。
 

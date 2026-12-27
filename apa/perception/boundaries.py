@@ -3,7 +3,26 @@ import cv2
 import numpy as np
 
 
+def alignment(q):
+    dx, dy = (q[3] - q[0] + q[2] - q[1]) / 2
+    return -np.arctan(dx / dy) if abs(dy) > 1e-6 else 0.0
+
+
 def measure(gray, valid, grid, q, cfg):
+    from apa.localization import rot
+
+    angle = alignment(q) if cfg.get("orient", False) else 0.0
+    if abs(angle) > np.radians(1):
+        # 围绕车体原点旋转采样网格，入口和底线沿同一法线测量。
+        q = q @ rot(-angle)
+        h, w = gray.shape
+        mat = cv2.getRotationMatrix2D(((w - 1) / 2, (h - 1) / 2), np.degrees(angle), 1)
+        gray = cv2.warpAffine(gray, mat, (w, h))
+        valid = cv2.warpAffine(
+            valid.astype("uint8"), mat, (w, h), flags=cv2.INTER_NEAREST
+        )
+        q[:2, 1] = q[:2, 1].mean()
+        q[2:, 1] = q[2:, 1].mean()
     # 朝车位内部为正。两条分隔线分别取横截面的亮部，避免空白地面稀释边缘。
     r = grid.resolution_m
     sign = np.sign(q[0, 1])
@@ -56,7 +75,7 @@ def measure(gray, valid, grid, q, cfg):
 
 
 def edge_observations(slots, rows, views, grid, opt, cfg):
-    # 每一帧均在自己的车体坐标采样。仅对短时直行且连续跟踪的同一编号聚合。
+    # 每帧先在原图测量，再将边界线投影到末帧的车位法线方向。
     if not (
         0 < cfg["min_contrast"] <= 255
         and 3 <= cfg["min_frames"] <= opt["history_frames"]
@@ -64,7 +83,9 @@ def edge_observations(slots, rows, views, grid, opt, cfg):
         and 5 * grid.resolution_m <= cfg["window_m"] <= 1
     ):
         raise ValueError("invalid robust configuration")
-    obs = {s["track_id"]: [] for s in slots if s["occupancy"] == "free"}
+    allowed = ("free", "unknown") if cfg.get("include_unknown") else ("free",)
+    obs = {s["track_id"]: [] for s in slots if s["occupancy"] in allowed}
+    final = {s["track_id"]: np.asarray(s["corners_m"]) for s in slots}
     frames = list(zip(rows[len(rows) - len(views) :], views, strict=True))
     last = None
     for row, (img, valid) in frames:
@@ -72,16 +93,34 @@ def edge_observations(slots, rows, views, grid, opt, cfg):
             for a in obs.values():
                 a.clear()
         last = row["time_s"]
-        free = {s["track_id"] for s in row["slots"] if s["occupancy"] == "free"}
+        free = {s["track_id"] for s in row["slots"] if s["occupancy"] in allowed}
         for key in obs.keys() - free:
             obs[key].clear()
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         for s in row["slots"]:
             key = s["track_id"]
-            if key not in obs or s["occupancy"] != "free":
+            if key not in obs or s["occupancy"] not in allowed:
                 continue
             edges = measure(gray, valid, grid, np.array(s["corners_m"]), cfg)
             if edges is not None:
+                if "pose" in row and "pose" in rows[-1]:
+                    from apa.localization import transform_xy, rot
+
+                    def angle(q):
+                        a = alignment(q) if cfg.get("orient") else 0.0
+                        return a if abs(a) > np.radians(1) else 0.0
+
+                    q = np.asarray(s["corners_m"])
+                    a = angle(q)
+                    box = q @ rot(-a)
+                    points = np.column_stack(
+                        [
+                            np.full(2, box[:, 0].mean()),
+                            np.sign(box[0, 1]) * np.array(edges),
+                        ]
+                    ) @ rot(a)
+                    mapped = transform_xy(points, row["pose"], rows[-1]["pose"])
+                    edges = np.abs((mapped @ rot(-angle(final[key])))[:, 1])
                 obs[key].append(edges)
     result = {}
     for key, values in obs.items():

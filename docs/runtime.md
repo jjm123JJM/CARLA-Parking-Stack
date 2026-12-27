@@ -1,6 +1,13 @@
 # 从一条命令读懂在线自动泊车
 
-在项目根目录执行 `python -m apa.apps.online` 会实际连接仿真器。下文沿默认 native / crossing / robust 的调用顺序阅读，参数来自当前仓库。建议先打开 [Mission.run](../apa/runtime/mission.py)，再按章节进入各模块。[架构说明](architecture.md)介绍可替换接口，[验证指南](../CONTRIBUTING.md)说明怎样判断修改是否有效。
+[多传感器建图、遮挡与风险规划](fusion.md) · [当前传感器和时序](sensors.md)已切换为 production。下文原全向雷达实验使用 --rig roof，四颗补盲实验使用 --rig dense。
+
+[驾驶员停车后选位、地图观测覆盖和可行域实验](activation.md)
+
+
+本文主线为 native。受限通道的目标锁定、多次换挡和评测见[独立说明](aisle.md)。
+
+在项目根目录执行 `python -m apa.apps.online --rig roof` 会实际连接仿真器。下文沿历史全向雷达 native / crossing / robust 的调用顺序阅读，参数来自当前仓库。建议先打开 [Mission.run](../apa/runtime/mission.py)，再按章节进入各模块。[架构说明](architecture.md)介绍可替换接口，[验证指南](../CONTRIBUTING.md)说明怎样判断修改是否有效。
 
 ```mermaid
 flowchart TD
@@ -77,9 +84,9 @@ flowchart TD
 
 1. **统一参考点**。规划局部 x 向前、y 向右，距离米、姿态角弧度，带 deg 后缀的字段使用度。车身 Actor 与后轴相差约 1.386 m。初始后轴为 (−1.386405, 0, 0)，重规划用 rear_pose 先变换到固定原点，再沿当前航向平移。goal 根据车身框和车位计算目标后轴。
 2. **余量**。risk_goal 沿入口指向后端移动 (入口风险 − 后端风险)/2。纵向净余量等于 (车位深度 − 车长 − 入口风险 − 后端风险)/2，横向同样扣侧边风险。结合实际车身角点到边线的距离检查 8 cm 门限。baseline 用角点离散度加缓冲。
-3. **搜索**。细图每 4×4 格聚合为一格，障碍优先，其次有地面才算可用。[Hybrid A*](../apa/planning/hybrid.py) 用带方向的离散键去重，位置 0.35 m、航向 10°。运动学自行车模型按前后两向、五种转角扩展 0.65 m。代价含里程和换向罚项，队列优先级为 g + 1.4h，其中 h 取直线距离与最小半径乘航向差绝对值中的较大者。最多 120 次扩展，间隔 6 次或接近终点时尝试 Reeds–Shepp 连接，重新积分并检查扫掠。在线筛选只接受先前进再倒车、一次换向的结果。搜索失败不能证明物理上无解。
-4. **平滑与速度**。[profile](../apa/planning/profile.py) 用非线性最小二乘调整曲率与段长，再积分生成轨迹。按弧长 s 取前进 0.85、倒车 0.65 m/s 上限、横向加速度及加减速包络的约束。每段包含 direction、pose、s、k、speed，控制器按实测进度查表。
-5. **复核与排序**。[sweep](../apa/planning/collision.py) 在细图重新检查带余量的车身扫掠，出界、未知、障碍均拒绝。robust 以总长加 2 倍最大边界风险排序，平分时按编号。返回代价、编号、轨迹、车位、目标、扫掠掩码。decisions.json 可定位 margin、search、smooth、outside 或网格计数等拒绝原因。
+3. **搜索**。[空间约束](../apa/planning/target.py)只放行通道与目标车位范围内的可通行格。[Hybrid A*](../apa/planning/hybrid.py) 从目标后轴反搜，按 0.24 m、6° 与行驶方向去重，每次前后各用五种转角扩展 0.6 m。优先级 g + 1.4h，代价考虑长度和换向，最多扩展 1050 次，每隔 3 次或接近起点时尝试 Reeds–Shepp 连接。[还原执行顺序](../apa/planning/seed.py)时逆序并取反弧长，保持转角。按弧长符号切分动作。
+4. **优化与速度**。[优化器](../apa/planning/aisle.py)保留搜索得到的挡序，用非线性最小二乘调整每段长度和七个曲率节点。距离场引导车身远离边界。[速度规划](../apa/planning/profile.py)按前后挡上限、横向加速度和加减速包络生成速度。每段包含 direction、pose、s、k、speed。
+5. **复核与排序**。[sweep](../apa/planning/collision.py)以细网格检查带余量的车身扫掠，出界、未知、禁行和障碍均拒绝。每个车位取首条通过的候选，跨车位按长度、换向成本和风险加权排序，平分按编号。decisions.json 记录 margin、constrained 或 ok，search_帧号.json 保存入选初值。详见[实验](aisle.md)。
 
 ## 6. 执行、受阻与重规划
 
@@ -87,7 +94,7 @@ flowchart TD
 
 首次前进时 Intervention 根据进度生成横穿干预。触发场景和检测障碍分开。控制前检查扫掠掩码与近期障碍的交集，步进后再检查新命中。BRAKE 标记决策时刻，下一步默认全制动。速度低于 0.02 m/s 进入 HOLD 并记 STOP。等待时额外检查扫掠附近的新障碍，连续 32 步停稳且净空才 REPLAN。最多等待 180 步，仍停稳且路径受阻可返回 BLOCKED，其他不满足条件的情况报错。
 
-重规划用当前后轴、更新后的地图和原候选重新选择，允许目标改变。Mission.run 最多进入三轮执行。完成后记 PARKED，再制动 16 步，Recorder.finish 汇总。PARKED 是执行状态，是否通过还要评分。
+重规划用当前后轴、更新后的地图和已锁定的目标车位重新求解。Mission.run 最多进入三轮执行。完成后记 PARKED，再制动 16 步，Recorder.finish 汇总。PARKED 是执行状态，是否通过还要评分。
 
 ## 7. 退出、评价与定位问题
 

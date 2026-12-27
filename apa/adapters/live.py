@@ -8,7 +8,7 @@ from apa.contracts import Camera, Calibration, Frame, GroundModel
 
 
 class Live:
-    def __init__(self, st, cfg, scene, lidar):
+    def __init__(self, st, cfg, scene, lidar, nearfield=None, uss=None, transport=None):
         self.st = st
         self.map_name = scene["map"]
         overview = scene.get("overview", [-4, -31, 13, 90])
@@ -27,12 +27,22 @@ class Live:
         self.fast = {}
         self.mount = lidar["mount_m"]
 
-        def sensor(name, attrs, location, callback):
+        self.bus = None
+        self.trace = []
+        self.step_index = 0
+        period = 1 / (cfg["rig"]["step_s"] * lidar.get("publish_hz", 20))
+        self.period = round(period)
+        if self.period < 1 or not np.isclose(self.period, period):
+            raise ValueError("发布周期必须为仿真步长的整数倍")
+
+        def sensor(name, attrs, location, callback, yaw=0):
             bp = st.world.get_blueprint_library().find("sensor." + name)
             for k, x in attrs.items():
                 bp.set_attribute(k, str(x))
             a = st.world.spawn_actor(
-                bp, carla.Transform(carla.Location(*location)), attach_to=self.car
+                bp,
+                carla.Transform(carla.Location(*location), carla.Rotation(yaw=yaw)),
+                attach_to=self.car,
             )
             st.actors.append(a)
             a.listen(callback)
@@ -47,6 +57,48 @@ class Live:
                 self.mount if laser else [0, 0, 0],
                 self.fast[n].put,
             )
+        self.near = []
+        if nearfield and nearfield["enabled"]:
+            # 使用原生激光雷达模拟车体外沿短距测距，软件只保留朝车外的半空间。
+            for i, mount in enumerate(nearfield["mounts"]):
+                x, y, z, yaw = mount
+                a = np.radians(yaw)
+                self.near.append(
+                    (np.array([x, y, z]), np.array([np.cos(a), np.sin(a)]))
+                )
+                q = queue.Queue()
+                self.fast[f"near_{i}"] = q
+                sensor("lidar.ray_cast", nearfield["attributes"], [x, y, z], q.put)
+        if uss:
+            from apa.runtime.transport import Bus
+            from apa.ultrasonic import Array
+
+            self.bus = Bus(transport)
+            self.array = Array(uss, cfg["rig"]["step_s"])
+            self.probes = {}
+            # 引擎批量返回局部交点与入射余弦。忽略后两列物体编号和类别。
+            hz = round(1 / cfg["rig"]["step_s"])
+            attrs = dict(
+                range=uss["max_m"],
+                channels=uss["rows"],
+                rotation_frequency=hz,
+                horizontal_fov=uss["horizontal_deg"],
+                upper_fov=uss["vertical_deg"] / 2,
+                lower_fov=-uss["vertical_deg"] / 2,
+                points_per_second=hz * uss["columns"] * uss["rows"],
+            )
+            for key, (x, y, z, yaw) in uss["mounts"].items():
+                q = queue.Queue()
+                self.probes[key] = q
+                # CARLA 水平扫描包含左端、不含右端，偏移半个采样间隔使波束对称。
+                self.half_bin = uss["horizontal_deg"] / (2 * uss["columns"])
+                sensor(
+                    "lidar.ray_cast_semantic",
+                    attrs,
+                    [x, y, z],
+                    q.put,
+                    yaw + self.half_bin,
+                )
         # 独立俯视录像，相机不进入感知队列。
         import cv2
 
@@ -94,20 +146,90 @@ class Live:
             or np.ptp([a.timestamp for a in group]) > 0.001
         ):
             raise RuntimeError("传感器不同步")
-        fix, imu, scan = group
+        fix, imu, scan, *aux = group
         xyz = (
             np.frombuffer(scan.raw_data, np.float32).reshape(-1, 4)[:, :3] + self.mount
         )
         if len(xyz) < 100 or not np.isfinite(xyz).all():
             raise ValueError("无有效点云")
+        self.roof = xyz
+        if aux:
+            parts = [xyz]
+            for cloud, (offset, normal) in zip(aux, self.near, strict=True):
+                points = np.frombuffer(cloud.raw_data, np.float32).reshape(-1, 4)[:, :3]
+                if len(points) < 10 or not np.isfinite(points).all():
+                    raise ValueError("近场点云无效")
+                parts.append(points[points[:, :2] @ normal > 0] + offset)
+            xyz = np.vstack(parts)
         while not self.rgb.empty():
             name, img = self.rgb.get_nowait()
             self.pending.setdefault(img.frame, {})[name] = img
         if len(self.pending) > 10:
             raise RuntimeError("图像积压")
+        if self.bus is not None:
+            fix, imu, xyz = self.transmit(tick, fix, imu, xyz)
         return tick, fix, imu, xyz
 
+    def transmit(self, tick, fix, imu, xyz):
+        from dataclasses import asdict
+
+        now = fix.timestamp
+        bus = self.bus
+        bus.send("nav", tick, now, (fix, imu))
+        emit = self.step_index % self.period == 0
+        if emit:
+            bus.send("lidar", tick, now, xyz)
+        clouds = {}
+        for key, q in self.probes.items():
+            sample = q.get(timeout=4)
+            if sample.frame != tick or abs(sample.timestamp - now) > 0.001:
+                raise RuntimeError("USS 采样失步")
+            raw = np.frombuffer(sample.raw_data, np.float32).reshape(-1, 6)
+            a = np.deg2rad(self.half_bin)
+            c, s = np.cos(a), np.sin(a)
+            clouds[key] = (
+                raw[:, :3] @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]]),
+                raw[:, 3],
+            )
+        for echo in self.array.group(self.step_index, now, clouds):
+            bus.send("uss/" + echo.sensor_id, tick, now, echo, echo.receive_s)
+        self.step_index += 1
+        img = self._image(tick)
+        if img is not None:
+            bus.send("camera", img.frame, img.snapshot_time_s, img, now)
+        delivered = bus.advance(now)
+        self.arrived = delivered
+        nav = bus.latest("nav")
+        summary = dict(frame=tick, time=now, messages=[])
+        for m in delivered:
+            info = dict(
+                topic=m.topic,
+                frame=m.frame,
+                seq=m.sequence,
+                sample=m.sampled,
+                arrival=m.arrival,
+            )
+            if m.topic.startswith("uss/"):
+                info.update(asdict(m.value))
+            if m.topic == "lidar":
+                a = m.value - self.mount
+                az = np.degrees(np.arctan2(a[:, 1], a[:, 0]))
+                info.update(
+                    count=len(a), az_min=float(az.min()), az_max=float(az.max())
+                )
+            summary["messages"].append(info)
+        self.trace.append(summary)
+        if nav is None or nav.frame != tick:
+            self.car.apply_control(carla.VehicleControl(brake=1.0))
+            raise RuntimeError("定位超时，制动退出")
+        return (*nav.value, xyz if emit else np.empty((0, 3)))
+
     def image(self, tick):
+        return (
+            self._image(tick) if self.bus is None else self.bus.paired(historical=True)
+        )
+
+    def _image(self, tick):
         ids = [k for k, b in self.pending.items() if set(b) == set(self.cal)]
         if not ids:
             return None

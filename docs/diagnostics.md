@@ -1,6 +1,14 @@
 # 专项诊断手册
 
+[静止启动与可选近场补盲](nearfield.md)
+
+
+[驾驶员停车后选位、地图观测覆盖和可行域实验](activation.md)
+
+
 从[项目首页](../README.md)完成安装。以下命令在仓库根目录执行，在线采集需要独占 CARLA 实例。
+
+[field 批次采集、开发集和离线失效分析](field.md) 依赖两套场景共四个完整采集批次。
 
 ## 专项诊断与旧命令迁移
 
@@ -117,3 +125,5 @@ python -m apa.apps.diagnose drive
 静止车辆和低速直行、近似平坦地面、CARLA 原生针孔 RGB。高位采集诊断默认使用仿真位姿、车身包围盒和射线地面采样。在线任务使用局部平面和无噪声定位。车身以外的立体物体会拉伸或遮挡地面，覆盖率不能用于推断车位空闲。未验证实时性能或实车部署。
 
 详见[架构与模块替换](architecture.md)、[在线场景配置](../scenarios/suites/native.json)和[静态采集配置](../config/town05_parking.json)。
+
+motion 首次规划复核与起点扰动试算用 `python -m apa.apps.diagnose aisle`，原始数据校验用 `python -m apa.apps.diagnose baseline`。详见[受限通道](aisle.md)。

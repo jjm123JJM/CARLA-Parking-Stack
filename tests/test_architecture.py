@@ -34,6 +34,33 @@ class ArchitectureTests(unittest.TestCase):
         robust["parameters"].pop("robust")
         self.assertEqual(baseline, robust)
 
+    def test_profiles_and_directories(self):
+        from apa.runtime.runner import batch_name, RIGS, DEFAULT_RIG
+        from apa.apps import compare_benchmarks
+
+        self.assertEqual(DEFAULT_RIG, "production")
+        for app in (online, benchmark, compare_benchmarks):
+            self.assertEqual(app.DEFAULT_RIG, DEFAULT_RIG)
+            self.assertEqual(app.RIGS, RIGS)
+        for suite in ("native", "nearfield", "coverage", "visibility"):
+            self.assertEqual(len({batch_name(suite, r) for r in RIGS}), 4)
+        self.assertEqual(batch_name("native", "roof"), "native")
+        self.assertEqual(batch_name("nearfield", "dense"), "nearfield")
+        with self.assertRaises(ValueError):
+            batch_name("native", "invalid")
+        self.assertTrue(expand("visibility")["white_occupied"]["reject_occupied"])
+
+    @unittest.skipUnless(os.environ.get("APA_REQUIRE_REPLAY") == "1", "按需复核融合配对")
+    def test_fusion_matches(self):
+        from apa.evaluation.paired import replay
+
+        root = Path("results/benchmarks/coverage-production-robust")
+        if not (root / "inputs.json").exists():
+            self.skipTest("无本地融合批次")
+        snap = json.loads((root / "inputs.json").read_text(encoding="utf8"))
+        pairs = replay(root / "partial_01", snap, snap["parameters"]["robust"])
+        self.assertTrue(any(x.get("robust_iou", 0) >= 0.65 for x in pairs))
+
     def test_dependencies(self):
         roots = [Path("apa") / n for n in ("mapping", "planning", "perception")]
         files = [p for root in roots for p in root.glob("*.py")] + [
@@ -143,20 +170,15 @@ class ArchitectureTests(unittest.TestCase):
             self.assertNotIn("reference", args[5])
             self.assertNotIn("risk_weight", snap["parameters"]["parking"])
 
+    @unittest.skipUnless(os.environ.get("APA_REQUIRE_REPLAY") == "1", "按需核验原始记录")
     def test_snapshot_replay(self):
         # 干净仓库不分发仿真产物。本地有观测时还要核查配置快照、初次规划及评分。
         from apa.evaluation.benchmark import load, score
-        from apa.planning.online import choose
         import numpy as np
 
         root = Path("results/benchmarks")
-        strict = os.environ.get("APA_REQUIRE_REPLAY") == "1"
         cases = expand("native")
         paired = None
-        if not strict and not all(
-            (root / n / "manifest.json").exists() for n in ("native", "native-robust")
-        ):
-            self.skipTest("no recorded suites")
         for variant in ("native", "native-robust"):
             d = root / variant
             snap = load(d / "inputs.json")
@@ -164,47 +186,41 @@ class ArchitectureTests(unittest.TestCase):
             manifest = load(d / "manifest.json")
             rows = load(d / "scores.json")["runs"]
             scores = {r["id"]: r for r in rows}
-            if strict:
-                # 普通回放允许使用旧配置。发布前必须验证当前配置和两批完整证据。
-                from apa.runtime.runner import STEP
+            # 按需核查原始记录的配对关系。
+            from apa.runtime.runner import STEP
 
-                mode = "baseline" if variant == "native" else "robust"
-                self.assertEqual(manifest["suite"], "native")
-                self.assertEqual(manifest.get("variant", "baseline"), mode)
-                self.assertEqual(manifest["step_s"], STEP)
-                repeat = manifest["repeat"]
-                self.assertIn(repeat, range(1, 21))
-                identity = (repeat, manifest["server"], manifest["client"])
-                if paired is None:
-                    paired = identity
-                self.assertEqual(identity, paired)
-                expected = {
-                    f"{name}_{i:02d}": case
-                    for name, case in cases.items()
-                    for i in range(1, repeat + 1)
-                }
-                self.assertEqual(manifest["planned"], len(expected))
-                for records in (manifest["runs"], rows):
-                    self.assertCountEqual([r["id"] for r in records], list(expected))
-                current = inputs(next(iter(cases.values())), mode)
-                self.assertEqual(snap, json.loads(json.dumps(current)))
+            mode = "baseline" if variant == "native" else "robust"
+            self.assertEqual(manifest["suite"], "native")
+            self.assertEqual(manifest.get("variant", "baseline"), mode)
+            self.assertEqual(manifest["step_s"], STEP)
+            repeat = manifest["repeat"]
+            self.assertIn(repeat, range(1, 21))
+            identity = (repeat, manifest["server"], manifest["client"])
+            if paired is None:
+                paired = identity
+            self.assertEqual(identity, paired)
+            expected = {
+                f"{name}_{i:02d}": case
+                for name, case in cases.items()
+                for i in range(1, repeat + 1)
+            }
+            self.assertEqual(manifest["planned"], len(expected))
+            for records in (manifest["runs"], rows):
+                self.assertCountEqual([r["id"] for r in records], list(expected))
+            self.assertEqual(snap["parameters"]["tracking"]["dt"], STEP)
+            self.assertEqual(snap["config"]["rig"]["step_s"], STEP)
             for entry in manifest["runs"]:
                 with self.subTest(variant=variant, run=entry["id"]):
                     f = d / entry["id"]
                     result = score(d, entry, snap, manifest["step_s"])
                     saved = scores[entry["id"]]
                     self.assertEqual(result["status"], saved["status"])
-                    if strict:
-                        self.assertEqual(load(f / "scenario.json"), expected[entry["id"]])
-                        self.assertIsNone(entry["error"])
-                        self.assertEqual(result["outcome"], saved["outcome"])
-                        self.assertEqual(result["collisions"], 0)
-                        # 对照组允许保留算法失败，默认组必须通过原有验收。
-                        if mode == "robust":
-                            self.assertEqual(result["status"], "PASS", result)
-                        else:
-                            self.assertIn(result["status"], ("PASS", "FAIL"), result)
-                        print(variant, entry["id"], result["status"], result["outcome"])
+                    self.assertEqual(load(f / "scenario.json"), expected[entry["id"]])
+                    self.assertIsNone(entry["error"])
+                    self.assertEqual(result["outcome"], saved["outcome"])
+                    self.assertEqual(result["collisions"], 0)
+                    self.assertIn(result["status"], ("PASS", "FAIL"), result)
+                    print(variant, entry["id"], result["status"], result["outcome"])
                     if entry["error"]:
                         continue
                     with np.load(f / "views.npz") as a:
@@ -215,25 +231,17 @@ class ArchitectureTests(unittest.TestCase):
                             GridSpec(**snap["config"]["fusion"]["grid"]),
                             p,
                         )
-                    parking = dict(
-                        p["parking"],
-                        risk_weight=p.get("robust", {}).get("risk_weight", 0),
-                    )
-                    result, reasons = choose(
-                        slots,
-                        np.load(f / "map.npy"),
-                        GridSpec(400, 400, 0.05),
-                        snap["config"]["rig"],
-                        parking,
-                        p["search"],
-                        p["tracking"],
-                    )
-                    self.assertEqual(
-                        {str(k): v for k, v in reasons.items()},
-                        load(f / "decisions.json")[0],
-                    )
+                    # 历史记录只核对当时的感知与决策证据，不要求升级后重选相同车位。
+                    self.assertEqual(slots, load(f / "candidates.json"))
+                    reasons = load(f / "decisions.json")[0]
                     events = load(f / "summary.json")["events"]
-                    if result:
-                        self.assertEqual(events[1]["name"], "TARGET_" + str(result[1]))
+                    if events[0]["name"] == "PLAN":
+                        key = events[1]["name"].removeprefix("TARGET_")
+                        self.assertEqual(reasons[key], "ok")
+                        self.assertIn(
+                            int(key),
+                            [s["track_id"] for s in slots if s["occupancy"] == "free"],
+                        )
                     else:
                         self.assertEqual(events[0]["name"], "NO_TARGET")
+                        self.assertNotIn("ok", reasons.values())

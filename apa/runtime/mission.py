@@ -1,12 +1,14 @@
 """在线任务调度。仿真对象、标注与评分不进入规划接口。"""
 import numpy as np
+from time import perf_counter
 from apa.mapping.grid import returns
-from apa.localization import local, rear_pose
-from apa.runtime.observations import SearchBuffer
+from apa.localization import local, rear_pose, PoseHistory
+from apa.runtime.observations import SearchBuffer, finalize
 from apa.runtime.tracking import Tracker
 from apa.planning.online import choose
 from apa.control import command
 from apa.perception.refine import estimate
+from apa.runtime.transport import healthy
 
 
 class Mission:
@@ -21,6 +23,7 @@ class Mission:
         intervention,
         record,
         *,
+        keyframes=None,
         planner=choose,
         controller=command,
         estimator=estimate,
@@ -37,9 +40,17 @@ class Mission:
         )
         self.planner, self.controller, self.estimator = planner, controller, estimator
         self.buffer = buffer_factory(session, cfg, params)
+        self.roof_history = []
         self.tracker_factory = tracker_factory
         self.phase = "SEARCH"
+        self.request = case.get("request", {"mode": "auto"})
+        self.locked = False
         self.map = None
+        self.keyframes = keyframes
+        self.bus = getattr(live, "bus", None) if params.get("transport") else None
+        self.poses = PoseHistory(self.bus.cfg["capacity"]) if self.bus else None
+        self.plan_id = 0
+        self.stamp = None
 
     def event(self, name):
         self.record.event(name, self.t)
@@ -54,22 +65,66 @@ class Mission:
         if self.speed > 2.5:
             raise RuntimeError("overspeed")
         img = self.live.image(t)
-        if self.map is None:
-            self.buffer.scan(t, self.pose, xyz)
+        if self.bus is not None:
+            self.poses.add(t, fix.timestamp, self.pose)
+            for m in self.live.arrived:
+                if m.topic == "lidar":
+                    self.observe(m.frame, self.poses.at(m.frame, m.sampled), m.value)
+                elif (
+                    self.map is None
+                    and m.topic.startswith("uss/")
+                    and "fusion" in self.params
+                ):
+                    self.buffer.echoes[m.value.sensor_id] = (
+                        m.value,
+                        self.poses.at(m.frame, m.sampled),
+                    )
+            # 仅消费真实同帧配对，未发布雷达的帧不伪造空闲观测。
+            if (
+                img is not None
+                and self.map is None
+                and img.frame not in self.buffer.scans
+            ):
+                img = None
         else:
-            self.map.add(
-                t, self.pose, returns(xyz, self.vehicle, self.params["occupancy"])
-            )
+            self.observe(t, self.pose, xyz)
+            if (
+                self.map is None
+                and self.search_m == 0
+                and getattr(self.live, "near", None)
+            ):
+                self.roof_history.append(
+                    (
+                        t,
+                        self.pose,
+                        returns(self.live.roof, self.vehicle, self.params["occupancy"]),
+                    )
+                )
         self.record.sample(t, self.pose, self.speed, control, self.phase)
+        if self.keyframes is not None:
+            self.keyframes.add(img, fix, imu, xyz, self.record)
         return img
+
+    def observe(self, t, pose, xyz):
+        if self.map is None:
+            self.buffer.scan(t, pose, xyz)
+        else:
+            self.map.add(t, pose, returns(xyz, self.vehicle, self.params["occupancy"]))
+
+    def sensors_ready(self):
+        return healthy(self.bus, self.params)
 
     def search(self):
         for _ in range(18):
             self.tick()
         start = self.pose
-        stopping = False
+        # 零距离模式保持制动，只从停车处积累同步观测。
+        stopping = self.search_m == 0
         stable = 0
         for _ in range(240):
+            if not stopping and not self.sensors_ready():
+                self.tick()
+                raise RuntimeError("观测失效或近距告警，停止采集")
             err = self.speed_mps - self.speed
             offset = local(self.pose, start)
             img = (
@@ -86,28 +141,77 @@ class Mission:
             self.buffer.image(img)
             stopping |= bool(local(self.pose, start)[0] >= self.search_m)
             stable = stable + 1 if stopping and self.speed < 0.025 else 0
-            if stable >= 23:
+            if stable >= (35 if self.search_m == 0 else 23):
                 break
         else:
             raise RuntimeError("搜位超时")
+        before = perf_counter()
+        if "fusion" in self.params and getattr(self, "bus", None) is not None:
+            self.buffer.echoes = {
+                k: v
+                for k, v in self.buffer.echoes.items()
+                if self.bus.latest("uss/" + k) is not None
+            }
         self.map = self.buffer.freeze(self.pose.copy())
+        cells = self.map.cells(self.t)
+        fusion_s = perf_counter() - before
+        self.record.map_evidence(self.map, cells, self.t)
+        if getattr(self, "roof_history", None):
+            self.record.roof_evidence(self.roof_history, self.pose, self.params)
+            self.roof_history.clear()
+        raw = getattr(self.map, "measured", self.map.base)
+        self.record.save(
+            "mapping",
+            dict(
+                mode="stationary" if self.search_m == 0 else "history",
+                fusion_s=fusion_s,
+                frames=len(self.buffer.rows),
+                raw_free=int((raw == 1).sum()),
+                inferred=int(((raw == 0) & (cells == 1)).sum()),
+                unknown=int((cells == 0).sum()),
+            ),
+        )
+        self.record.save(
+            "activation",
+            dict(
+                origin=self.pose.tolist(),
+                distance_m=float(np.linalg.norm(local(self.pose, start)[:2])),
+            ),
+        )
         self.slots, elapsed = self.estimator(
             self.buffer.rows, self.buffer.views, self.buffer.sensor.grid, self.params
         )
-        self.record.search(self.buffer, self.slots, elapsed, self.map.cells(self.t))
+        finalize(self.slots, self.buffer, self.pose, self.map, self.params)
+        self.record.search(self.buffer, self.slots, elapsed, cells)
 
     def rear(self):
         return rear_pose(self.pose, self.map.origin, self.vehicle)
 
     def plan(self, start=None):
         p = self.params
-        parking = dict(
-            p["parking"], risk_weight=p.get("robust", {}).get("risk_weight", 0)
-        )
-        return self.record.timed_plan(
+        from apa.runtime.selection import options, request_target
+        from apa.planning.target import select
+
+        snapshot = self.map.snapshot(self.t)
+        parking = options(p, snapshot.risk)
+        if not self.locked:
+            self.request = request_target(self, parking, snapshot.cells, start)
+            self.observed = self.slots
+            self.slots = select(self.slots, self.request)
+            self.record.save(
+                "selection",
+                dict(
+                    request=self.request,
+                    candidates=[s["track_id"] for s in self.slots],
+                ),
+            )
+            self.locked = True
+        parking["observed"] = self.observed
+        parking["aisle"] = p["aisle"]
+        choice = self.record.timed_plan(
             self.planner,
             self.slots,
-            self.map.cells(self.t),
+            snapshot.cells,
             self.map.grid,
             self.vehicle,
             parking,
@@ -115,6 +219,16 @@ class Mission:
             p["tracking"],
             start,
         )
+
+        if getattr(self, "bus", None) is not None:
+            self.plan_id += 1
+            self.stamp = self.bus.stamp(
+                self.map.version, self.plan_id, self.poses.version
+            )
+            if not self.sensors_ready():
+                self.record.save("inhibit", dict(reason="传感器过期、故障或极近回波", frame=self.t))
+                return None
+        return choice
 
     def run(self):
         self.search()
@@ -125,6 +239,7 @@ class Mission:
         tracker = self.tracker_factory(self)
         for attempt in range(3):
             _, key, plan, slot, goal, mask = choice
+            self.slots = [slot]
             self.record.target(self, plan, slot)
             self.event("TARGET_" + str(key))
             if tracker.execute(plan, mask, attempt):
@@ -140,5 +255,5 @@ class Mission:
         self.event("PARKED")
         self.phase = "PARKED"
         for _ in range(16):
-            self.tick(reverse=True)
+            self.tick(reverse=plan[-1]["direction"] < 0)
         self.record.finish(self, slot, goal)

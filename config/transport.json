@@ -1,0 +1,31 @@
+{
+  "seed": 37,
+  "capacity": 16,
+  "plan_ttl_s": 0.5,
+  "channels": {
+    "nav": {
+      "delay_s": 0,
+      "jitter_s": 0,
+      "loss": 0,
+      "ttl_s": 0.06
+    },
+    "lidar": {
+      "delay_s": 0.012,
+      "jitter_s": 0,
+      "loss": 0,
+      "ttl_s": 0.17
+    },
+    "camera": {
+      "delay_s": 0.02,
+      "jitter_s": 0,
+      "loss": 0,
+      "ttl_s": 0.29
+    },
+    "uss": {
+      "delay_s": 0.005,
+      "jitter_s": 0,
+      "loss": 0,
+      "ttl_s": 0.32
+    }
+  }
+}

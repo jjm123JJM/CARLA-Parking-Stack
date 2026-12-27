@@ -1,0 +1,23 @@
+{
+  "mount_m": [
+    0.45,
+    0,
+    1.58
+  ],
+  "publish_hz": 10,
+  "attributes": {
+    "channels": 128,
+    "range": 100,
+    "horizontal_fov": 120,
+    "upper_fov": 10,
+    "lower_fov": -15,
+    "points_per_second": 3072000,
+    "rotation_frequency": 20,
+    "noise_stddev": 0.015,
+    "dropoff_general_rate": 0.1,
+    "dropoff_intensity_limit": 0.8,
+    "dropoff_zero_intensity": 0.4,
+    "atmosphere_attenuation_rate": 0.004,
+    "noise_seed": 73
+  }
+}

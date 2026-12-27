@@ -1,0 +1,44 @@
+"""Town05 实验布景与任务意图。人工验收编号不进入感知或规划。"""
+from apa.scenarios.catalog import exact
+
+
+def configure(case, layout):
+    exact(layout, "traffic target")
+    traffic, target = layout["traffic"], layout["target"]
+    if (
+        case["scene"]["map"] != "Town05_Opt"
+        or case["expect"] != "park"
+        or traffic not in ("adjacent", "full", "narrow", "adjust", "white")
+        or target not in ("P05", "P06", "auto", "B08")
+    ):
+        raise ValueError("不支持的通道实验")
+    parked = {"P05": [-6.85, -29.96, 0]}
+    if traffic != "adjacent":
+        parked["B04"] = [-6.85, -35.53, 0]
+        for key, y in {
+            "P01": -35.53,
+            "P02": -32.71,
+            "A06": -29.96,
+            "A07": -27.19,
+            "A09": -21.6,
+        }.items():
+            parked[key] = [
+                3.68 - ({"narrow": 1.20, "adjust": 0.65}.get(traffic, 0.0)),
+                y,
+                180,
+            ]
+    if traffic == "white":
+        parked["P06"] = [-6.85, -27.19, 0]
+        case["scene"]["parked_colors"] = {"P06": "255,255,255"}
+    case["scene"]["parked"] = parked
+    case["layout"] = layout
+    case["reject_occupied"] = target in parked or target == "B08"
+    case["request"] = (
+        dict(mode="auto")
+        if target == "auto"
+        else dict(
+            mode="fixed",
+            click_m=[{"P06": -1.7, "P05": -4.5, "B08": 1.1}[target], 5.4],
+            gate_m=1.0,
+        )
+    )

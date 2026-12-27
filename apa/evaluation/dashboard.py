@@ -8,6 +8,9 @@ def render(folder, manifest, stats, rows, tolerance):
         a = stats[key]
         cards += f'<div>{title}<strong>{a["passed"]} / {a["total"]}</strong></div>'
     cards += f'<div>运行异常<strong>{stats["errors"]}</strong></div>'
+    if "reject" in stats:
+        a = stats["reject"]
+        cards += f'<div>占用拒绝<strong>{a["passed"]} / {a["total"]}</strong></div>'
     columns = {
         "id": "场景",
         "status": "结果",
@@ -22,6 +25,16 @@ def render(folder, manifest, stats, rows, tolerance):
         "planning_ms": "最慢规划 ms",
         "collisions": "碰撞记录",
     }
+    if any("requested" in row for row in rows):
+        columns.update(
+            mode="选位模式",
+            requested="指定目标",
+            shifts="换挡",
+            shift_entry_mps="入挡前 m/s",
+            min_gap_m="最小车距 m",
+            max_other_m2="最大单邻位侵占 ㎡",
+            entered="越线车位",
+        )
     head = "".join(f"<th>{title}</th>" for title in columns.values())
     body = ""
     for row in rows:
@@ -41,18 +54,23 @@ def render(folder, manifest, stats, rows, tolerance):
                 ("scenario.json", "配置"),
                 ("failure.txt", "异常"),
                 ("decisions.json", "筛选理由"),
+                ("selection.json", "目标锁定"),
+                ("parked_actors.json", "布设"),
                 ("replay.json", "离线复核"),
             ]
             if (folder / key / file).exists()
         )
         body += f'<tr class="{row["status"]}">{cells}<td>{links}</td></tr>'
         if row["reason"]:
-            body += (
-                f'<tr><td colspan="13" class="note">{escape(row["reason"])}</td></tr>'
-            )
+            body += f'<tr><td colspan="{len(columns)+1}" class="note">{escape(row["reason"])}</td></tr>'
     css = """body{margin:5vw;background:#f4f6fa;color:#19324a;font:15px system-ui}main{max-width:1450px;margin:auto}header,section{display:flex;gap:16px;flex-wrap:wrap}header{justify-content:space-between}section div{background:white;border-top:3px solid #197a76;padding:18px;flex:1}strong{display:block;font-size:31px}article{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;background:white;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:14px 9px;border-bottom:1px solid #dee5ed;text-align:right}td:first-child,.note{text-align:left}th{background:#19324a;color:white}td:nth-child(2),.note{color:#b6401e;font-weight:bold}.PASS td:nth-child(2),a{color:#007468}p{line-height:1.8}a{margin-right:7px}"""
+    replay = (
+        '<a href="maneuvers.html">交互式车身回放</a>'
+        if "reject" in stats or any("requested" in row for row in rows)
+        else ""
+    )
     page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>APA · 批量评测</title><style>{css}</style><main>
-    <header><b>APA &nbsp; / &nbsp; CARLA {escape(manifest["server"])}</b><span><a href="scores.csv">下载 CSV</a><a href="scores.json">完整指标</a><a href="inputs.json">输入快照</a></span></header>
+    <header><b>APA &nbsp; / &nbsp; CARLA {escape(manifest["server"])}</b><span>{replay}<a href="scores.csv">下载 CSV</a><a href="scores.json">完整指标</a><a href="inputs.json">输入快照</a></span></header>
     <h1>{escape(manifest["suite"])} · 自动泊车评测</h1>
     <p>{escape(str(rows[0].get("map","")))}　已执行 {len(rows)} / {stats["planned"]}　碰撞记录非空 {stats["collision_runs"]} 次，具备碰撞数据 {stats["collision_observed"]} 次</p>
     <section>{cards}</section><h2>逐次结果</h2><article><table><thead><tr>{head}<th>证据</th></tr></thead><tbody>{body}</tbody></table></article>

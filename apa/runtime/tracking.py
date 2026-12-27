@@ -3,6 +3,20 @@ import numpy as np
 import cv2
 
 
+def renew(m, mask):
+    stamp = m.stamp
+    if stamp.plan_id != m.plan_id or stamp.issued > m.bus.clock:
+        return False
+    if stamp.valid(m.map.version, m.bus.clock):
+        return True
+    if m.poses.version <= stamp.pose_version or not m.sensors_ready():
+        return False
+    if np.any(m.map.cells(m.t)[mask] != 1):
+        return False
+    m.stamp = m.bus.stamp(m.map.version, m.plan_id, m.poses.version)
+    return True
+
+
 class Tracker:
     def __init__(self, mission):
         self.m = mission
@@ -22,6 +36,10 @@ class Tracker:
 
     def execute(self, plan, mask, attempt):
         m = self.m
+        if getattr(m, "bus", None) is not None and not m.stamp.valid(
+            m.map.version, m.bus.clock
+        ):
+            raise RuntimeError("规划已过期")
         self.watch = cv2.dilate(
             mask.astype(np.uint8), np.ones((31, 31), np.uint8)
         ).astype(bool)
@@ -40,8 +58,12 @@ class Tracker:
             m.phase = "REVERSE" if self.reverse else "FORWARD"
             m.event(m.phase)
             for _ in range(600):
-                if np.any(mask & m.map.active(m.t)):
+                if not m.sensors_ready() or np.any(mask & m.map.active(m.t)):
                     return self.brake()
+                if getattr(m, "bus", None) is not None:
+                    # 换挡可能超过有效期。必须有更新的位姿、传感器及完整扫掠复核。
+                    if not renew(m, mask):
+                        return self.brake()
                 cmd = m.controller(part, m.rear(), m.speed, self.p)
                 if abs(cmd["lateral"]) > 0.3 or cmd["remaining"] < -0.14:
                     raise RuntimeError("跟踪超限")
@@ -53,7 +75,7 @@ class Tracker:
                 m.record.log[-1].update(
                     lateral=cmd["lateral"], remaining=cmd["remaining"]
                 )
-                hits = int(np.count_nonzero(mask & (m.map.recent == m.t)))
+                hits = int(np.count_nonzero(mask & m.map.active(m.t)))
                 if hits:
                     m.record.log[-1]["blocked_cells"] = hits
                     return self.brake()
@@ -72,7 +94,9 @@ class Tracker:
                 m.phase = "HOLD"
                 m.event("STOP")
             m.intervention.update(m.t)
-            blocked = np.any((mask | (self.watch & self.novel)) & m.map.active(m.t))
+            blocked = not m.sensors_ready() or np.any(
+                (mask | (self.watch & self.novel)) & m.map.active(m.t)
+            )
             clear = clear + 1 if m.speed < 0.02 and not blocked else 0
             if clear >= 32:
                 return True

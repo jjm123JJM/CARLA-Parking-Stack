@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "map": "town05",
+  "template": "reverse",
+  "cases": [
+    {
+      "id": "adjust",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "adjust",
+        "target": "P06"
+      }
+    },
+    {
+      "id": "only",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "full",
+        "target": "P06"
+      }
+    },
+    {
+      "id": "unseen",
+      "search_m": 12,
+      "ego_spawn": {
+        "y": -37.12
+      },
+      "expect": "park",
+      "layout": {
+        "traffic": "full",
+        "target": "P06"
+      }
+    },
+    {
+      "id": "narrow",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "narrow",
+        "target": "P06"
+      }
+    },
+    {
+      "id": "occupied",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "full",
+        "target": "B08"
+      }
+    }
+  ]
+}

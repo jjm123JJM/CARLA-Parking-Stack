@@ -76,11 +76,17 @@ def session(folder=None, scene=None, step=0.05, client=None):
         finally:
             if scene:
                 world.set_weather(weather)
-                restored = world.get_weather()
-                ok = all(
-                    abs(getattr(restored, k) - getattr(weather, k)) < 1e-4
-                    for k in scene["weather"]
-                )
+                # 异步世界可能仍在返回上一帧天气。只等待服务端应用，不改变比对容差。
+                deadline = time.monotonic() + 3
+                while True:
+                    restored = world.get_weather()
+                    ok = all(
+                        abs(getattr(restored, k) - getattr(weather, k)) < 1e-4
+                        for k in scene["weather"]
+                    )
+                    if ok or time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.05)
                 cleanup["weather_restored"] = ok
                 if folder:
                     write_json(folder / "weather_cleanup.json", {"restored": ok})

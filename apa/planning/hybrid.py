@@ -1,5 +1,6 @@
 """带方向状态的 Hybrid A*。解析连接逐段重新积分，终点和扫掠均独立检查。"""
 import heapq
+from apa.planning.metrics import add, timing
 from itertools import count
 import numpy as np
 from rsplan import planner
@@ -50,6 +51,15 @@ def cost(commands, penalty, previous=0):
 
 
 def search(start, end, cells, grid, v, p, cfg):
+    paths = connections(start, end, cells, grid, v, p, cfg)
+    try:
+        return next(paths)
+    except StopIteration as stop:
+        return None, stop.value
+
+
+def connections(start, end, cells, grid, v, p, cfg, check=None):
+    """保留搜索队列。一个连接优化失败时，继续产生不同的候选。"""
     radius = min(p["radii_m"])
     steer = np.arctan(wheelbase_m(v) / radius)
     penalty = cfg["change_cost_m"]
@@ -72,11 +82,15 @@ def search(start, end, cells, grid, v, p, cfg):
         heapq.heappush(queue, (g + 1.4 * h, next(seq), key, g, a, commands))
 
     def safe(path):
+        if check is not None:
+            add("checks")
+            with timing("check_s"):
+                return check(path)
         mask = sweep(path, grid, v, p, radius)
         return mask is not None and (cells[mask] == 1).all()
 
     if not safe(np.vstack([start, end])):
-        return None, 0
+        return 0
     push(start, 0, [])
     expanded = 0
     while queue and expanded < cfg["expansions"]:
@@ -84,14 +98,17 @@ def search(start, end, cells, grid, v, p, cfg):
         if g > best[key]:
             continue
         expanded += 1
+        add("expanded")
         # 每隔若干扩展尝试跨多段的前进/倒车连接，受阻时继续搜索。
         if (expanded - 1) % cfg["shot_interval"] == 0 or np.linalg.norm(
             a[:2] - end[:2]
         ) < 1.0:
+            add("rs_calls")
             tails = sorted(
                 shots(a, end, radius, v, p["sample_m"]),
                 key=lambda t: cost(t, penalty, key[-1]),
             )
+            add("rs_paths", len(tails))
             for tail in tails:
                 if not tail:
                     continue
@@ -102,11 +119,11 @@ def search(start, end, cells, grid, v, p, cfg):
                 ):
                     continue
                 if safe(path):
-                    return commands + tail, expanded
+                    yield commands + tail, expanded
         for direction in [1, -1]:
             for delta in [0, steer, -steer, 0.5 * steer, -0.5 * steer]:
                 ctrl = [(direction * cfg["primitive_m"], float(delta))]
                 path = rollout(a, ctrl, v, p["sample_m"])
                 if safe(path):
                     push(path[-1], g + cost(ctrl, penalty, key[-1]), commands + ctrl)
-    return None, expanded
+    return expanded

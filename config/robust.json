@@ -3,5 +3,6 @@
   "min_frames": 8,
   "edge_floor_m": 0.02,
   "risk_weight": 2,
-  "window_m": 0.44
+  "window_m": 0.44,
+  "orient": true
 }

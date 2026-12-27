@@ -3,6 +3,8 @@ import argparse
 from importlib import import_module
 
 TOOLS = (
+    "sensors",
+    "fusion",
     "single",
     "surround",
     "town05",
@@ -14,6 +16,11 @@ TOOLS = (
     "compare",
     "turning",
     "closed_loop",
+    "field",
+    "baseline",
+    "aisle",
+    "feasibility",
+    "nearfield",
 )
 
 

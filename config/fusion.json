@@ -1,0 +1,16 @@
+{
+  "ground_probability": 0.28,
+  "hit_probability": 0.78,
+  "frame_cap": 4,
+  "bright_delta": 48,
+  "paint_half_width_m": 0.20,
+  "partial_segment_m": 0.70,
+  "window": 5,
+  "road_tolerance": 30,
+  "chroma": 25,
+  "arc_m": 0.16,
+  "free_max": 0.29,
+  "occupied_min": 0.73,
+  "risk_weight_m": 1.5,
+  "risk_margin_m": 0.075
+}

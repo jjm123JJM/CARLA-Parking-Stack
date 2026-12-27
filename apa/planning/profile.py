@@ -24,12 +24,13 @@ def integrate(start, ds, k):
 def profile(case, v, p):
     controls = np.array(case["hybrid"]["controls"])
     groups = np.split(controls, np.where(np.diff(np.sign(controls[:, 0])) != 0)[0] + 1)
-    if len(groups) != 2:
-        raise ValueError("当前闭环试验要求一次换挡")
+    count = len(groups)
+    if not np.isfinite(controls).all() or np.any(controls[:, 0] == 0):
+        raise ValueError("无效运动段")
     lengths = [abs(a[:, 0]).sum() for a in groups]
     base = []
     for group, length in zip(groups, lengths):
-        s = np.linspace(0, length, round(length / 0.4) + 1)
+        s = np.linspace(0, length, max(2, round(length / 0.4) + 1))
         base.append(
             np.tan(
                 group[
@@ -52,7 +53,7 @@ def profile(case, v, p):
             knots = z[i : i + len(k0)]
             i += len(k0)
             size = int(np.ceil((lengths[j] + 0.6) / p["step_m"]))
-            length = lengths[j] + z[-2 + j]
+            length = lengths[j] + z[-count + j]
             s = np.linspace(0, length, size + 1)
             k = np.interp(s, np.linspace(0, length, len(knots)), knots)
             ds = length / size * np.sign(groups[j][0, 0])
@@ -64,7 +65,7 @@ def profile(case, v, p):
     def residual(z):
         tracks = paths(z)
         error = tracks[-1][-1][-1] - target
-        terms = [error * 1000, z[-2:] * 0.6]
+        terms = [error * 1000, z[-count:] * 0.6]
         i = 0
         for k0 in base:
             k = z[i : i + len(k0)]
@@ -73,23 +74,28 @@ def profile(case, v, p):
         # 最后一段减小转角，使停车点附近的方向更稳定。
         return np.concatenate(terms + [3 * tracks[-1][1][-12::4]])
 
-    bounds = np.r_[np.full(sum(map(len, base)), 1 / 3), 0.6, 0.6]
+    bounds = np.r_[np.full(sum(map(len, base)), 1 / 3), np.full(count, 0.6)]
     z = least_squares(
         residual,
-        np.concatenate(base + [[0.0, 0.0]]).clip(-bounds, bounds),
-        bounds=(-bounds, bounds),
+        np.concatenate(base + [np.zeros(count)]).clip(-bounds, bounds),
+        bounds=(
+            np.r_[-bounds[:-count], np.maximum(-0.6, 0.15 - np.array(lengths))],
+            bounds,
+        ),
         max_nfev=80,
     ).x
     result = []
     for j, (s, k, q) in enumerate(paths(z)):
         sign = int(np.sign(groups[j][0, 0]))
-        limit = p["forward_mps"] if sign > 0 else p["reverse_mps"]
-        speed = np.minimum(
-            limit, np.sqrt(p["lateral_accel"] / np.maximum(abs(k), 1e-6))
-        )
-        speed = np.minimum(speed, np.sqrt(2 * p["accel"] * s))
-        speed = np.minimum(speed, np.sqrt(2 * p["decel"] * (s[-1] - s)))
-        result.append(dict(direction=sign, s=s, k=k, pose=q, speed=speed))
+        result.append(speed_profile(s, k, q, sign, p))
     if np.linalg.norm(result[-1]["pose"][-1] - target) > 0.005:
         raise RuntimeError("平滑后终点偏移过大")
     return result
+
+
+def speed_profile(s, k, q, sign, p):
+    limit = p["forward_mps"] if sign > 0 else p["reverse_mps"]
+    speed = np.minimum(limit, np.sqrt(p["lateral_accel"] / np.maximum(abs(k), 1e-6)))
+    speed = np.minimum(speed, np.sqrt(2 * p["accel"] * s))
+    speed = np.minimum(speed, np.sqrt(2 * p["decel"] * (s[-1] - s)))
+    return dict(direction=sign, s=s, k=k, pose=q, speed=speed)

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "map": "town05",
+  "template": "reverse",
+  "cases": [
+    {
+      "id": "adjust",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "adjust",
+        "target": "P06"
+      }
+    },
+    {
+      "id": "narrow",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "narrow",
+        "target": "P06"
+      }
+    },
+    {
+      "id": "adjacent",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "adjacent",
+        "target": "P06"
+      }
+    },
+    {
+      "id": "only",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "full",
+        "target": "P06"
+      }
+    },
+    {
+      "id": "auto",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "full",
+        "target": "auto"
+      }
+    },
+    {
+      "id": "occupied",
+      "search_m": 12,
+      "expect": "park",
+      "layout": {
+        "traffic": "full",
+        "target": "B08"
+      }
+    }
+  ]
+}

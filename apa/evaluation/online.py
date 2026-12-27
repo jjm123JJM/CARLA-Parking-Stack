@@ -129,7 +129,7 @@ def finish(
                         panel,
                         [pixel(z["pose"][:, :2])],
                         False,
-                        [(255, 192, 89), (127, 248, 154)][j],
+                        [(255, 192, 89), (127, 248, 154)][int(z["direction"] < 0)],
                         3,
                     )
             pose[:2] += np.array([v["rear_axle_x_m"], 0]) @ rot(pose[2])

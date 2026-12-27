@@ -1,5 +1,13 @@
 # CARLA-Parking-Stack
 
+[V1.0 主线传感器与消息时序](docs/sensors.md) · 默认使用前向主雷达与 12 颗超声波。[局部多传感器融合与风险规划](docs/fusion.md)已通过 Town05 三个泊入与两个拒绝用例。下方演示沿用原全向雷达。
+
+[静止启动与可选近场补盲](docs/nearfield.md)
+
+
+[驾驶员停车后选位、地图观测覆盖和可行域实验](docs/activation.md)
+
+
 [English](docs/english.md) · [系统调用链](docs/runtime.md) · [实验结果](docs/results.md) · [专项诊断](docs/diagnostics.md) · [开发规范](CONTRIBUTING.md)
 
 一套用于研究自动泊车感知、规划与控制的闭环仿真系统。车辆沿通道寻找空位，验证倒车路径，并在行人横穿时制动。通道恢复净空后，系统从停车位置重新规划。
@@ -22,16 +30,20 @@
 
 [传感器安装图](docs/assets/sensor_layout.svg) · [模块边界与替换方法](docs/architecture.md) · [完整任务调度](apa/runtime/mission.py)
 
-## 实验概览
+## 当前主线与历史实验
 
-Town05_Opt 同一通道，每种条件每个方案运行一次。持续阻挡要求安全停车，单独计分。
+production / robust 在 Town05 复核静止启动、偏航、8 m 历史、已占用位和白色车辆遮挡。每种条件一次的结果和复现方法见[融合实验](docs/fusion.md)。这些样例只验证指定条件。
+
+### 历史全向雷达开发集（roof）
+
+Town05_Opt 同一通道，8 种条件、2 种算法、各重复 3 次。持续阻挡要求停车保持，单独计分。
 
 | 方案 | 泊入通过 | 持续阻挡通过 | 发生碰撞的运行 |
 | --- | --- | --- | --- |
-| baseline | 2/3 | 1/1 | 0/4 |
-| robust（默认） | 3/3 | 1/1 | 0/4 |
+| baseline | 9/21 | 0/3 | 0/24 |
+| robust（默认） | 12/21 | 3/3 | 0/24 |
 
-阴天场景中 baseline 的六个候选均未通过余量检查。样本量有限，不能据此推断可靠性。详见[逐场景指标与成本](docs/results.md)。
+历史 robust 原生套件 12/12，偏移套件 3/12。初始航向偏离 ±3° 时两组均未通过。样本集中于同一停车通道，不能据此推断可靠性。详见[逐场景指标与成本](docs/results.md)。
 
 ## 快速开始
 
@@ -57,23 +69,25 @@ python -m pip install -c requirements/constraints-py310.txt -e ".[simulation]"
 python -m apa.apps.online
 ```
 
-默认运行 native / crossing / robust。可选 `--case overcast` 或 `--variant baseline`。按需切换 Town05_Opt，结束时保留地图并恢复天气和时钟。查看 `results/online/score.json` 和 `online.mp4`。非 PASS 返回非零状态。异常后核对运行记录，避免误读上次结果。
+默认运行 native / crossing / robust，历史演示使用 --rig roof。可选 `--case overcast` 或 `--variant baseline`。按需切换 Town05_Opt，结束时保留地图并恢复天气和时钟。查看 `results/online/score.json` 和 `online.mp4`。非 PASS 返回非零状态。异常后核对运行记录，避免误读上次结果。
 
 ### 批量复现
 
 ```powershell
-python -m apa.apps.benchmark --suite native --variant baseline
-python -m apa.apps.benchmark --suite native --variant robust
-python -m apa.apps.compare_benchmarks --suite native
+python -m apa.apps.benchmark --suite native --variant baseline --repeat 3 --collect --rig roof
+python -m apa.apps.benchmark --suite native --variant robust --repeat 3 --collect --rig roof
+python -m apa.apps.compare_benchmarks --suite native --rig roof
 ```
 
-前两条运行 CARLA，第三条离线生成 `results/benchmarks/native-comparison/report.html`。每个条件只保留最新一批。查看逐项失败和错误，命令结束不保证所有场景通过。[套件、重复运行与重新评分](docs/benchmark.md) · [严格回放](CONTRIBUTING.md)
+前两条运行 CARLA，第三条离线生成 `results/benchmarks/native-comparison/report.html`。已有固定采集基准时，在线重跑写入 results/trials，第三条应追加 --trials 对比本次结果，原始数据及索引保持不变。完整四批与离线重建见下方开发集说明。查看逐项失败和错误，命令结束不保证所有场景通过。[套件、重复运行与重新评分](docs/benchmark.md) · [按需核查历史记录](CONTRIBUTING.md)
+
+[多场景开发集、传感器与定位压力测试](docs/field.md) · [起点偏移套件](scenarios/suites/offsets.json)
 
 ## 工程边界与路线
 
 - `apa/` 放正式实现，`config/` 放车辆和算法参数，`scenarios/` 放任务与独立标注，`tests/` 放回归，`docs/` 放技术说明。
-- 当前只验证了平坦直行通道的垂直泊入，采用理想化定位和同步仿真。停车后复用搜位候选，持续更新激光地图。未验证实车安全、实时性能和多次揉库。
-- 后续先扩大重复实验与场景覆盖，再评估更真实的定位误差、持续感知与复杂泊车规划。RoadRunner 目前只有接入示例。
+- 当前只验证了平坦直行通道的垂直泊入，采用理想化定位和同步仿真。重规划锁定已选车位，持续更新激光地图。[受限通道实验](docs/aisle.md)已观察到一次和五次换向。未验证实车安全和实时性能。
+- 后续先扩大重复实验与场景覆盖，再评估更真实的定位误差、持续感知与复杂泊车规划。RoadRunner 已验证 API 和项目读取，尚未导入完整自建地图。
 
 ## 项目状态
 
