@@ -56,7 +56,7 @@ class Mission:
         self.record.event(name, self.t)
 
     def tick(self, **control):
-        t, fix, imu, xyz = self.live.tick(**control)
+        t, fix, imu, xyz = self.live.tick(parking=self.phase != "SEARCH", **control)
         self.t = t
         self.pose, self.speed = self.nav.update(fix, imu, self.live.wheels, control)
         if self.live.hits:
@@ -178,6 +178,8 @@ class Mission:
         from apa.planning.target import select
 
         snapshot = self.map.snapshot(self.t)
+        if self.locked:
+            self.record.replan_input(self.t, snapshot, start)
         parking = options(p, snapshot.risk)
         if not self.locked:
             self.request = request_target(self, parking, snapshot.cells, start)
@@ -230,7 +232,8 @@ class Mission:
             )
         self.event("PLAN")
         tracker = self.tracker_factory(self)
-        for attempt in range(3):
+        budget = self.params["tracking"]["max_replans"]
+        for attempt in range(budget + 1):
             _, key, plan, slot, goal, mask = choice
             self.slots = [slot]
             self.record.target(self, plan, slot)
@@ -238,15 +241,21 @@ class Mission:
             if tracker.execute(plan, mask, attempt):
                 break
             if not tracker.wait(mask):
-                return self.record.stop("BLOCKED", self)
+                reason = (
+                    "BLOCKED"
+                    if self.inhibit in (None, "NEAR_OBSTACLE")
+                    else self.inhibit
+                )
+                return self.record.stop(reason, self)
+            # 仅停稳、连续净空且传感器有效时重新求解，保持原车位锁定。
+            if attempt >= budget:
+                return self.record.stop("REPLAN_LIMIT", self)
             self.event("REPLAN")
             choice = self.plan(self.rear())
             if not choice:
                 return self.record.stop(self.inhibit or "NO_FEASIBLE_PATH", self)
-        else:
-            raise RuntimeError("多次阻断")
         self.event("PARKED")
         self.phase = "PARKED"
         for _ in range(16):
-            self.tick(reverse=plan[-1]["direction"] < 0)
+            tracker.step()
         self.record.finish(self, slot, goal)

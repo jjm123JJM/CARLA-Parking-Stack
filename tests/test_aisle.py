@@ -26,6 +26,71 @@ class Aisle(unittest.TestCase):
         )
         self.grid = GridSpec(400, 400, 0.05)
 
+    def test_risk_constraints(self):
+        from apa.planning.online import risk_space, choose
+        from apa.runtime.selection import options
+
+        cells = np.array([[0, 1, 1, 2]], dtype=np.uint8)
+        risk = np.array([[0.0, 0.85, 0.86, 0.0]])
+        np.testing.assert_array_equal(risk_space(cells, risk, 0.85), [[0, 1, 0, 2]])
+        self.assertEqual(cells[0, 2], 1)
+        with self.assertRaises(ValueError):
+            risk_space(cells, risk * np.nan, 0.85)
+        slot = dict(
+            self.slot,
+            occupancy="free",
+            depth_m=5.0,
+            heading_deg=90.0,
+            scatter_xy_m=[0.0, 0.0],
+        )
+        cells = np.ones((400, 400), np.uint8)
+        parking = dict(options(self.p, cells * 0.45), aisle=self.p["aisle"])
+        choice, reasons = choose(
+            [slot],
+            cells,
+            self.grid,
+            self.v,
+            parking,
+            self.p["search"],
+            self.p["tracking"],
+        )
+        self.assertIsNone(choice)
+        self.assertEqual(reasons[11], "risk")
+
+    def test_candidate_risk_ranking(self):
+        from unittest.mock import patch
+        from apa.runtime.selection import options
+        from apa.planning.online import choose
+
+        slot = dict(
+            self.slot,
+            occupancy="free",
+            depth_m=5.0,
+            heading_deg=90.0,
+            scatter_xy_m=[0.0, 0.0],
+        )
+        cells = np.ones((400, 400), np.uint8)
+        risk = np.zeros_like(cells, dtype=float)
+        risk[0] = 0.35
+        parking = dict(options(self.p, risk), aisle=self.p["aisle"])
+        masks = [np.indices(cells.shape)[0] == i for i in range(2)]
+        paths = [
+            ([dict(s=[0, 10 + i * 0.1], search=dict(attempt=i + 1))], masks[i])
+            for i in range(2)
+        ]
+        with patch("apa.planning.online.candidates", return_value=paths):
+            for weight, index in ((0, 0), (1.5, 1)):
+                choice, _ = choose(
+                    [slot],
+                    cells,
+                    self.grid,
+                    self.v,
+                    dict(parking, map_weight=weight),
+                    self.p["search"],
+                    self.p["tracking"],
+                )
+                self.assertIs(choice[-1], masks[index])
+
     def test_targets(self):
         req = self.cases["adjust"]["request"]
         self.assertEqual(select([self.slot], req), [self.slot])
@@ -156,7 +221,9 @@ class Aisle(unittest.TestCase):
     def test_audit(self):
         from apa.evaluation.benchmark import score_run
 
-        for d in Path("results/trials").glob("wheel-*"):
+        runs = list(Path("results/trials").glob("tracking-*"))
+        self.assertTrue(runs)
+        for d in runs:
             r = score_run(d, load(d / "run.json"), load(d / "inputs.json"), 0.05)
             self.assertNotEqual(r["status"], "ERROR", r)
             if r["status"] == "PASS" and r["expect"] == "park":

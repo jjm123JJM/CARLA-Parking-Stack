@@ -7,7 +7,6 @@ def configure(case, layout):
     traffic, target = layout["traffic"], layout["target"]
     if (
         case["scene"]["map"] != "Town05_Opt"
-        or case["expect"] != "park"
         or traffic not in ("adjacent", "full", "narrow", "adjust", "white")
         or target not in ("P05", "P06", "auto", "B08")
     ):
@@ -33,6 +32,8 @@ def configure(case, layout):
     case["scene"]["parked"] = parked
     case["layout"] = layout
     case["reject_occupied"] = target in parked or target == "B08"
+    if case["reject_occupied"] and case["expect"] != "park":
+        raise ValueError("占用拒绝任务不应注入横穿")
     case["request"] = (
         dict(mode="auto")
         if target == "auto"

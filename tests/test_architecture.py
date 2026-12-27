@@ -174,11 +174,27 @@ class ArchitectureTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("APA_REQUIRE_REPLAY") == "1", "按需核验原始记录")
     def test_snapshot_replay(self):
         # 干净仓库不分发仿真产物。本地有观测时还要核查配置快照、初次规划及评分。
-        from apa.evaluation.benchmark import load, score_run
+        from apa.evaluation.benchmark import load, score_run, score
         from apa.diagnostics.aisle import replay
         from apa.runtime.runner import STEP
 
-        runs = list(Path("results/trials").glob("wheel-*"))
+        # 定位专项保留当时控制输入。规划重放用当前控制与风险参数的近场批次。
+        for suite in ("nearfield", "obstruction"):
+            batch = Path(f"results/benchmarks/{suite}-production-robust")
+            snapshot = load(batch / "inputs.json")
+            rows = load(batch / "scores.json")["runs"]
+            entries = load(batch / "manifest.json")["runs"]
+            self.assertEqual([score(batch, e, snapshot, STEP) for e in entries], rows)
+            for e in entries:
+                self.assertTrue(
+                    replay(batch / e["id"], snapshot)["reproduced"], e["id"]
+                )
+        from apa.diagnostics.wheels import replay as replay_wheels
+
+        wheel_metrics = load(Path("results/diagnostics/wheel_replay.json"))
+        for folder, metrics in wheel_metrics.items():
+            self.assertEqual(replay_wheels(Path(folder)), metrics)
+        runs = list(Path("results/trials").glob("tracking-*"))
         self.assertTrue(runs)
         for d in runs:
             snap = load(d / "inputs.json")
@@ -188,7 +204,7 @@ class ArchitectureTests(unittest.TestCase):
             self.assertEqual(snap["config"]["rig"]["step_s"], STEP)
             self.assertEqual(snap["schema"], 1)
             self.assertTrue(load(d / "candidates.json"))
-            self.assertTrue(replay(d, snap)["reproduced"], d.name)
+
             result = score_run(d, entry, snap, STEP)
             self.assertNotEqual(result["status"], "ERROR", result)
             self.assertEqual(result, load(d / "score.json"))

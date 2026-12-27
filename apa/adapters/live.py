@@ -148,12 +148,15 @@ class Live:
         )
         return (*speed, steer)
 
-    def tick(self, throttle=0.0, brake=1.0, steer=0.0, reverse=False):
+    def tick(self, throttle=0.0, brake=1.0, steer=0.0, reverse=False, parking=False):
         self.car.apply_control(
             carla.VehicleControl(
                 throttle=float(throttle),
                 brake=float(brake),
                 steer=float(steer),
+                # 泊车阶段预选一挡或倒挡，避免自动变速器空挡积累油门后突然接合。
+                manual_gear_shift=parking,
+                gear=(-1 if reverse else 1) if parking else 0,
                 reverse=bool(reverse),
             )
         )

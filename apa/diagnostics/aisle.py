@@ -3,13 +3,46 @@ import argparse
 import numpy as np
 from apa.storage import ROOT, experiment, write_json
 from apa.evaluation.benchmark import load
-from apa.planning.online import choose, risk_goal
+from apa.planning.online import choose, risk_goal, risk_space
 from apa.planning.seed import seeds
 from apa.planning.target import select, restricted
 from apa.planning.hybrid import rollout
 from apa.planning.collision import sweep
 from apa.geometry import wheelbase_m
 from apa.contracts import GridSpec
+
+
+def recorded_plan(d, frame):
+    saved = load(d / "plans.json")[str(frame)]
+    trajectory = load(d / f"trajectory_{frame}.json")
+    return saved["slot"], [
+        dict(
+            direction=z["direction"],
+            pose=np.array(q),
+            s=np.array(z["s"]),
+            speed=np.array(z["speed"]),
+            k=np.array(z["curvature"]),
+        )
+        for q, z in zip(saved["path"], trajectory, strict=True)
+    ]
+
+
+def matches(d, frame, choice):
+    slot, recorded = recorded_plan(d, frame)
+    if (
+        choice is None
+        or choice[1] != slot["track_id"]
+        or len(recorded) != len(choice[2])
+    ):
+        return False
+    return all(
+        a["direction"] == b["direction"]
+        and all(
+            a[k].shape == b[k].shape and np.allclose(a[k], b[k], rtol=0, atol=1e-6)
+            for k in ("pose", "s", "k", "speed")
+        )
+        for a, b in zip(recorded, choice[2])
+    )
 
 
 def replay(d, snap, offset=0.0):
@@ -32,6 +65,7 @@ def replay(d, snap, offset=0.0):
         selected=choice[1] if choice else None,
         reasons={str(k): v for k, v in reasons.items()},
     )
+    cells = risk_space(cells, opts["map_risk"], opts["risk_limit"])
     if choice:
         _, _, plan, slot, end, mask = choice
         safe = restricted(cells, grid, slot, p["aisle"], observed)
@@ -108,21 +142,28 @@ def replay(d, snap, offset=0.0):
         ),
         None,
     )
-    path = (
-        next(iter(load(d / "plans.json").values()))["path"]
-        if (d / "plans.json").exists()
-        else None
-    )
-    same_path = (path is None and choice is None) or (
-        path is not None
-        and choice is not None
-        and len(path) == len(plan)
-        and all(
-            np.shape(q) == a["pose"].shape
-            and np.allclose(q, a["pose"], rtol=0, atol=1e-6)
-            for q, a in zip(path, plan)
-        )
-    )
+    same_path = choice is None and not (d / "plans.json").exists()
+    if choice is not None:
+        same_path = matches(d, events[0]["frame"], choice)
+    # 重规划复核使用当时的动态栅格与估计起点，禁止用首次底图替代。
+    for i, e in enumerate((e for e in events if e["name"] == "REPLAN"), 1):
+        frame = e["frame"]
+        with np.load(d / f"replan_{frame}.npz") as data:
+            opts["map_risk"] = data["risk"]
+            again, why = choose(
+                [s for s in observed if s["track_id"] == selected],
+                data["cells"],
+                grid,
+                v,
+                opts,
+                p["search"],
+                p["tracking"],
+                data["start"],
+            )
+        saved = str(frame) in load(d / "plans.json")
+        same_path &= (
+            (again is None and not saved) or (saved and matches(d, frame, again))
+        ) and {str(k): v for k, v in why.items()} == load(d / "decisions.json")[i]
     result["reproduced"] = (
         same_path
         and result["reasons"] == load(d / "decisions.json")[0]

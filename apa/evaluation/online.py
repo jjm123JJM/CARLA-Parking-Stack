@@ -64,13 +64,6 @@ def finish(
     write_json(out / "summary.json", result)
     write_json(out / "telemetry.json", dict(log=log, truth=truth.tolist(), slot=slot))
 
-    write_json(
-        out / "plans.json",
-        {
-            str(t): dict(slot=s, path=[z["pose"].tolist() for z in plan])
-            for t, (plan, s) in paths.items()
-        },
-    )
     video = cv2.VideoWriter(
         str(out / "online.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 1 / dt, (1260, 720)
     )

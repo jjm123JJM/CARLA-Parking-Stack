@@ -3,11 +3,10 @@
 
 def options(p, risk):
     parking = dict(p["parking"], risk_weight=p.get("robust", {}).get("risk_weight", 0))
-    cfg = p["fusion"]
+    cfg = p["parking"]
     parking.update(
         map_risk=risk,
         map_weight=cfg["risk_weight_m"],
-        risk_margin_m=cfg["risk_margin_m"],
     )
     return parking
 

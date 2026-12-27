@@ -107,7 +107,7 @@ class Fusion(unittest.TestCase):
         self.assertFalse((self.m.base[mask] == 1).any())
 
     def test_noisy_geometry(self):
-        self.p["fusion"]["risk_margin_m"] = -1
+        self.p["fusion"]["arc_m"] = -1
         with self.assertRaises(ValueError):
             self.run_map()
 

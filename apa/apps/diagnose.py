@@ -15,6 +15,7 @@ TOOLS = (
     "parking",
     "compare",
     "turning",
+    "tracking",
     "wheels",
     "closed_loop",
     "aisle",

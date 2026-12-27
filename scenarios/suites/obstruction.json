@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "map": "town05",
+  "template": "reverse",
+  "cases": [
+    {
+      "id": "crossing",
+      "expect": "stop_replan_park",
+      "search_m": 0,
+      "layout": {
+        "traffic": "full",
+        "target": "P06"
+      },
+      "ego_spawn": {
+        "y": -25.4232,
+        "yaw_deg": 90.48
+      },
+      "event": {
+        "kind": "crossing",
+        "offset_m": [
+          4.1,
+          1.65
+        ]
+      }
+    },
+    {
+      "id": "persistent",
+      "expect": "hold",
+      "search_m": 0,
+      "layout": {
+        "traffic": "full",
+        "target": "P06"
+      },
+      "ego_spawn": {
+        "y": -25.4232,
+        "yaw_deg": 90.48
+      },
+      "event": {
+        "kind": "persistent",
+        "offset_m": [
+          3.7,
+          -0.7
+        ],
+        "speed_mps": 0
+      }
+    },
+    {
+      "id": "close",
+      "expect": "hold",
+      "search_m": 0,
+      "layout": {
+        "traffic": "full",
+        "target": "P06"
+      },
+      "ego_spawn": {
+        "y": -25.4232,
+        "yaw_deg": 90.48
+      },
+      "event": {
+        "kind": "persistent",
+        "offset_m": [
+          2.94,
+          0.08
+        ],
+        "speed_mps": 0
+      }
+    }
+  ]
+}

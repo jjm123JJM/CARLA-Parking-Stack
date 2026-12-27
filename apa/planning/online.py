@@ -26,9 +26,24 @@ def risk_goal(s, v):
     return end, slack
 
 
+def risk_space(cells, risk, limit):
+    # 保留未知和占用语义，风险过高的自由格退出搜索及扫掠。
+    if (
+        risk.shape != cells.shape
+        or not np.isfinite(risk).all()
+        or risk.min() < 0
+        or risk.max() > 1
+        or not 0 < limit <= 1
+    ):
+        raise ValueError("风险地图或阈值无效")
+    return np.where((cells == 1) & (risk > limit), 0, cells).astype(cells.dtype)
+
+
 def choose(slots, cells, grid, v, p, search_cfg, tracking, start=None):
     if start is None:
         start = np.array([v["rear_axle_x_m"], 0.0, 0.0])
+    if "map_risk" in p:
+        cells = risk_space(cells, p["map_risk"], p["risk_limit"])
     reasons = {}
     options = []
     for s in slots:
@@ -51,24 +66,39 @@ def choose(slots, cells, grid, v, p, search_cfg, tracking, start=None):
         policy = p["aisle"]
         with timing("space_s"):
             safe = restricted(cells, grid, s, policy, p.get("observed", slots))
-        result = next(
-            candidates(start, end, safe, grid, v, tracking, policy, p, search_cfg), None
-        )
+        # 在同一目标的多条可行轨迹间比较整车扫掠风险和换挡代价。
+        result = None
+        best = np.inf
+        for path, area in candidates(
+            start, end, safe, grid, v, tracking, policy, p, search_cfg
+        ):
+            length = sum(z["s"][-1] for z in path)
+            cost = length + search_cfg["change_cost_m"] * (len(path) - 1)
+            if "map_risk" in p:
+                exposure = float(np.mean(p["map_risk"][area]))
+                if exposure > p["exposure_limit"]:
+                    reasons[key] = "risk"
+                    continue
+                cost += p["map_weight"] * exposure
+            if cost < best:
+                best = cost
+                result = path, area
+            if "map_risk" not in p or path[0]["search"]["attempt"] >= 2:
+                break
         if result is None:
-            reasons[key] = "constrained"
+            reasons.setdefault(key, "constrained")
             continue
         plan, mask = result
         penalty = p.get("risk_weight", 0) * max(s.get("edge_risk_m", [0]))
         if "map_risk" in p:
             exposure = float(np.mean(p["map_risk"][mask]))
             plan[0]["search"]["map_exposure"] = exposure
-            penalty += p["map_weight"] * exposure
+            plan[0]["search"]["peak_risk"] = float(p["map_risk"][mask].max())
+
         reasons[key] = "ok"
         options.append(
             (
-                sum(z["s"][-1] for z in plan)
-                + penalty
-                + search_cfg["change_cost_m"] * (len(plan) - 1),
+                best + penalty,
                 key,
                 plan,
                 s,

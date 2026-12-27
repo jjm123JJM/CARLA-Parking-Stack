@@ -68,9 +68,22 @@ class BenchmarkTests(unittest.TestCase):
                     rear_axle_x_m=-1, body_center=[0, 0, 0], body_extent=[2.4, 1, 1]
                 )
             ),
+            parameters=dict(
+                tracking=dict(
+                    clear_s=1.6,
+                    hold_s=9.0,
+                    hold_stop_mps=0.02,
+                    max_replans=2,
+                    steer_rate_s=1.8,
+                )
+            ),
             reference=dict(slots=[dict(id="x", corners=q, state="free")]),
         )
         events = [dict(frame=i, name=n) for i, n in enumerate(names.split())]
+        if key == "crossing" and "REPLAN" in names:
+            for e in events:
+                if e["name"] in ("REPLAN", "REVERSE", "PARKED"):
+                    e["frame"] += 31
         if key == "persistent":
             events[-1]["frame"] = 180
         s = dict(
@@ -84,6 +97,10 @@ class BenchmarkTests(unittest.TestCase):
         log = [
             dict(
                 frame=i,
+                phase="HOLD",
+                watch_hits=int(key == "persistent"),
+                inhibit=None,
+                control={},
                 pose=[0.1, 0, 0],
                 speed=0.0,
                 truth_speed_mps=0.6
@@ -97,6 +114,14 @@ class BenchmarkTests(unittest.TestCase):
         return evaluate(
             case, s, dict(log=log, truth=truth, slot=dict(corners_m=q)), inputs, 0.05
         )
+
+    def test_response_boundary(self):
+        for n in (12, 13):
+            seq = "PLAN FORWARD BLOCK BRAKE " + "WAIT " * (n - 2) + "STOP BLOCKED"
+            self.assertEqual(
+                self.run_case("persistent", seq)["status"],
+                "PASS" if n == 12 else "FAIL",
+            )
 
     def test_hold(self):
         seq = "PLAN FORWARD BLOCK BRAKE STOP BLOCKED"
@@ -123,6 +148,56 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(r["status"], "FAIL")
         self.assertAlmostEqual(r["localization_p95_m"], 0.1)
         self.assertGreaterEqual(r["speed_end"], 0.19)
+
+    def test_recovery_evidence(self):
+        from apa.evaluation.benchmark import recovery_valid
+
+        p = dict(
+            clear_s=1.6, hold_s=9.0, hold_stop_mps=0.02, max_replans=2, steer_rate_s=1.8
+        )
+        log = [
+            dict(
+                frame=i,
+                phase="HOLD",
+                watch_hits=0,
+                inhibit=None,
+                control={},
+                truth_speed_mps=0.0,
+            )
+            for i in range(80)
+        ]
+        speed = np.zeros(len(log))
+        events = [
+            dict(name=name, frame=i)
+            for i, name in [
+                (0, "BRAKE"),
+                (1, "STOP"),
+                (33, "REPLAN"),
+                (35, "BRAKE"),
+                (36, "STOP"),
+                (68, "REPLAN"),
+            ]
+        ]
+
+        def valid():
+            return recovery_valid(events, log, speed, p, 0.05, 0.03)
+
+        self.assertTrue(valid())
+        events[-1]["frame"] = 37
+        self.assertFalse(valid())
+        events[-1]["frame"] = 68
+        for field, bad in (
+            ("watch_hits", 1),
+            ("inhibit", "SENSOR_TIMEOUT"),
+            ("phase", "FORWARD"),
+        ):
+            with patch.dict(log[50], {field: bad}):
+                self.assertFalse(valid())
+        speed[20] = 0.04
+        self.assertFalse(valid())
+        speed[20] = 0.0
+        p["max_replans"] = 1
+        self.assertFalse(valid())
 
     def test_denominator(self):
         stats = summarize(

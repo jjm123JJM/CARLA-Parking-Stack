@@ -33,7 +33,7 @@ apps.diagnose → diagnostics
 | mapping.live | Map 管理底图与近期障碍，MapSnapshot 给规划器提供同一版本只读地图和风险 |
 | runtime.mission | 任务生命周期。可在构造时注入 estimator、planner、controller、buffer_factory、tracker_factory |
 | runtime.observations | 在线与回放共享逐帧感知处理。SearchBuffer 负责按图像帧配对雷达，首次规划时锁定原点，支持注入地图工厂 |
-| mapping | grid 统一点云分类、地面填充和位移估计。history 处理栅格平移，dense 处理静态原始点云，live 处理带时效的动态回波。三者输入和时间假设不同 |
+| mapping | grid 统一点云分类、地面填充和位移估计。history 处理栅格平移，live 处理带时效的动态回波。两者输入和时间假设不同 |
 | runtime.tracking | 换挡和控制、阻挡判断和等待。干预创建及清理由 adapters.crossing 处理 |
 | runtime.recording | 独立保存观测、规划记录、仿真真值和视频。无可行目标也输出可评分证据 |
 | evaluation | terminal_checks 统一终点阈值。静态专项另检查扫掠，场景评测另检查事件顺序、独立标注、清理与限时 |
@@ -44,7 +44,7 @@ apps.diagnose → diagnostics
 | --- | --- | --- |
 | apps.online.drive | runtime.runner.execute、runtime.mission.Mission | 单次和批量共享一套任务编排。保留 CLI，无旧函数转发 |
 | perception.live_map | localization、mapping.live、mapping.grid | 分离地理定位、坐标变换和动态回波。Odometry 必须接收地图投影，移除 Town05 硬编码兜底 |
-| perception.history、dense、occupancy | mapping 下同名模块 | 保留三类不同输入的历史实验，公共计算归入 grid |
+| perception.history、occupancy | mapping 下同名模块 | 保留不同输入的历史实验，公共计算归入 grid |
 | decision.decide | planning.analytic.decide | 解析方法用于离线可行性对照，不在在线搜索失败时绕过安全约束 |
 | apps.local_map | diagnostics.local_map | 多传感器回放经 diagnose occupancy 调用，和在线共用 Observations |
 | apps.compare_benchmarks 中的计算 | evaluation.paired | CLI 只负责选择套件和发布，回放与在线共用 estimate |
@@ -211,10 +211,10 @@ adapters.drive.record 可选同步车顶雷达。原生 ray_cast 64 线、20 Hz�
 
 ## 静态地图闭环跟踪
 
-- diagnostics.closed_loop 在上一阶段已通过地图与波动筛选、只换挡一次的候选中取最短路径。原始帧位置只用于初始化仿真、反馈坐标转换和评价。重新生成车辆，起始速度为零。未模拟从先前直行搜位过程连续切入。
-- mapping.dense 使用截至该帧的雷达点云与共同车位中心估计纵向平移，先移点再栅格化。默认每格 5 cm，静态障碍优先，未观测格仅在距实测地面 10 cm 内插补。grid.npz 的 inferred 单独标明插补。分辨率提升不代表绝对精度达到 5 cm。
-- planning.profile 以 SciPy 有界最小二乘调整每挡路径长度与曲率节点，约束终点、惩罚曲率差分。前后段各自连续，停车换挡时允许原地转向。曲率限幅 1/3 每米。按弧长给出起步、曲率限速与停车包络。控制器以短距离前视速度起步，限速为参考，实际速度可能超调。
-- control.command 使用后轴 Pure Pursuit 误差反馈和曲率前馈。标定表由 Town05 Model 3 双向短弧估计，按转向输入从 0.2 到 0.9 采样并补满舵点。纵向采用分挡油门前馈、非对称比例反馈和停车制动。adapters.parking_loop 每 50 ms 用 CARLA 实时位姿和速度计算控制量。停车后换挡预转向。碰撞、偏差、超速、超时异常时退出跟踪并制动。
+- diagnostics.closed_loop 读取当前 nearfield 静止场景的地图、规划轨迹、车辆与物理子步快照，重建相同邻车布景。标准起点与横向偏移 ±5 cm 共用固定目标和轨迹。使用仿真位姿与速度隔离控制误差，不能据此评估在线定位。
+- planning.aisle 统一生成曲率轨迹，planning.profile 负责积分与分挡速度包络。静态专项直接使用在线保存的几何、速度和曲率，删除了原静态专用细栅格重建和第二套平滑器。当前专项不再复现旧 P05 实验。
+- TrackingState 只传递同挡进度、速度和已发转向。Control 分开携带状态、执行指令、诊断和停车请求。在线与静态执行共用转向限幅、预转向时长、跟踪偏差保护及停稳约束。换挡清除进度记忆，转向限速跨挡保持。风险接受参数由 parking.json 提供。
+- control.command 使用后轴 Pure Pursuit 误差反馈和曲率前馈。标定表由 Town05 Model 3 双向短弧估计，按转向输入从 0.2 到 0.9 采样并补满舵点。纵向采用分挡油门前馈、速度误差反馈和停车制动。adapters.parking_loop 每 50 ms 用 CARLA 实时位姿和速度计算控制量。停车后换挡预转向。碰撞、偏差、超速、超时异常时退出跟踪并制动。
 - evaluation.closed_loop 检查终点后轴位置、航向、碰撞、停稳及独立标注四角余量。summary.json 的 passed 只针对标准起点，要求后轴误差小于 5 cm、方向误差小于 2°、速度小于 0.03 m/s、标注余量至少 8 cm，实测扫掠无占用和未知格。左右扰动与障碍外扩压力测试独立列出。视频右侧换挡停留时保持前一帧位置，蓝线前进、绿线倒车。仿真状态反馈、静态地图和插补假设均限制本实验适用范围。
 
 ## 在线搜位与动态阻挡

@@ -1,6 +1,7 @@
 """换挡、跟踪和受阻停车。执行器只用近期回波判定扫掠区是否可用。"""
 import numpy as np
 import cv2
+from apa.control import ticks, limited, exceeded, settled, TrackingState
 
 
 def renew(m, mask):
@@ -22,9 +23,12 @@ class Tracker:
         self.m = mission
         self.base = mission.t
         self.p = mission.params["tracking"]
+        self.steer = float(mission.record.log[-1]["control"].get("steer", 0))
 
     def step(self, **control):
         m = self.m
+        self.steer = limited(control.get("steer", 0), self.steer, self.p)
+        control["steer"] = self.steer
         m.tick(reverse=self.reverse, **control)
         if (m.t - self.base) % 5 == 0:
             m.record.maps[m.t] = m.map.cells(m.t)
@@ -52,30 +56,37 @@ class Tracker:
         for j, part in enumerate(plan):
             self.reverse = part["direction"] < 0
             m.phase = "SHIFT"
-            if m.speed > 0.03:
+            if m.speed > self.p["shift_max_mps"]:
                 raise RuntimeError("尚未停车")
-            steer = m.controller(part, m.rear(), m.speed, self.p)["steer"]
-            for _ in range(20):
-                m.tick(steer=steer, reverse=self.reverse)
+            initial = m.controller(part, m.rear(), m.speed, self.p)
+            for _ in range(ticks(self.p, "shift_s")):
+                self.step(steer=initial.state.steer)
             m.phase = "REVERSE" if self.reverse else "FORWARD"
             m.event(m.phase)
-            for _ in range(600):
+            previous = TrackingState(initial.state.progress, m.speed, self.steer)
+            for _ in range(ticks(self.p, "segment_timeout_s")):
                 if not m.sensors_ready() or np.any(mask & m.map.active(m.t)):
                     return self.brake()
                 if getattr(m, "bus", None) is not None:
                     # 换挡可能超过有效期。必须有更新的位姿、传感器及完整扫掠复核。
                     if not renew(m, mask):
                         return self.brake()
-                cmd = m.controller(part, m.rear(), m.speed, self.p)
-                if abs(cmd["lateral"]) > 0.3 or cmd["remaining"] < -0.14:
+                cmd = m.controller(part, m.rear(), m.speed, self.p, previous)
+                previous = cmd.state
+                diag = cmd.diagnostics
+                if exceeded(cmd, self.p):
                     raise RuntimeError("跟踪超限")
-                if cmd["remaining"] < 0.02 and m.speed < 0.015:
+                if settled(cmd, self.p):
                     break
                 if not attempt and not j:
-                    m.intervention.trigger(m, cmd["progress"])
-                self.step(**{k: cmd[k] for k in ("steer", "throttle", "brake")})
+                    m.intervention.trigger(m, cmd.state.progress)
+                self.step(**cmd.actuation)
                 m.record.log[-1].update(
-                    lateral=cmd["lateral"], remaining=cmd["remaining"]
+                    requested_steer=diag["requested_steer"],
+                    lateral=diag["lateral"],
+                    remaining=diag["remaining"],
+                    desired_mps=diag["desired"],
+                    raw_remaining=float(part["s"][-1] - diag["raw_progress"]),
                 )
                 hits = int(np.count_nonzero(mask & m.map.active(m.t)))
                 if hits:
@@ -83,25 +94,39 @@ class Tracker:
                     return self.brake()
             else:
                 raise RuntimeError("跟踪超时")
-            for _ in range(12):
-                m.tick(reverse=self.reverse)
+            for _ in range(ticks(self.p, "settle_s")):
+                self.step()
         return True
 
     def wait(self, mask):
         m = self.m
         clear = 0
-        for _ in range(180):
+        stopped_at = None
+        for _ in range(ticks(self.p, "hold_s")):
             self.step()
-            if m.speed < 0.02 and m.phase == "BRAKE":
+            if m.speed < self.p["hold_stop_mps"] and m.phase == "BRAKE":
                 m.phase = "HOLD"
                 m.event("STOP")
+                stopped_at = m.t
             m.intervention.update(m.t)
-            blocked = not m.sensors_ready() or np.any(
-                (mask | (self.watch & self.novel)) & m.map.active(m.t)
+            ready = m.sensors_ready()
+            hits = int(
+                np.count_nonzero((mask | (self.watch & self.novel)) & m.map.active(m.t))
             )
-            clear = clear + 1 if m.speed < 0.02 and not blocked else 0
-            if clear >= 32:
+            # 等待时间从停车后下一完整周期开始，任何故障、移动或障碍均重新计数。
+            ok = (
+                ready
+                and not hits
+                and m.speed < self.p["hold_stop_mps"]
+                and stopped_at is not None
+                and stopped_at < m.t
+            )
+            clear = clear + 1 if ok else 0
+            m.record.log[-1].update(
+                watch_hits=hits, inhibit=m.inhibit, clear_ticks=clear
+            )
+            if clear >= ticks(self.p, "clear_s"):
                 return True
-        if m.speed < 0.02 and np.any(mask & m.map.active(m.t)):
+        if m.speed < self.p["hold_stop_mps"]:
             return False
-        raise RuntimeError(getattr(m, "inhibit", None) or "前方持续受阻，保持停车")
+        raise RuntimeError("受阻制动超时，未停稳")

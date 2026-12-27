@@ -93,7 +93,9 @@ def validate(case):
         raise ValueError("事件与验收不符")
     number(
         case["search_m"],
-        0 if case["search_m"] == 0 and case["expect"] == "park" else 1,
+        0
+        if case["search_m"] == 0 and (case["expect"] == "park" or "layout" in case)
+        else 1,
         12 if "request" in case else 10,
     )
     number(case["speed_mps"], 0.2, 1.6)
@@ -119,7 +121,10 @@ def validate(case):
             k, (0, 100)
         )
         number(x, lo, hi)
-    exact(case["limits"], "seconds position_m heading_deg margin_m stop_mps max_stop_s")
+    exact(
+        case["limits"],
+        "seconds position_m heading_deg margin_m stop_mps max_stop_s min_hold_s",
+    )
     for x in case["limits"].values():
         number(x, 0, 600)
 

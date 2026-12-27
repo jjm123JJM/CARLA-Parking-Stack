@@ -99,7 +99,7 @@ def assess(d, case, row, inputs, dt):
             status="PASS" if ok else "FAIL", reason="" if ok else "occupied goal"
         )
         return
-    if row["outcome"] != "PARKED":
+    if row["outcome"] not in {"PARKED", "BLOCKED"}:
         if row["outcome"] == "NO_TARGET":
             row["reason"] = (
                 "候选占用或证据不足" if load(d / "selection.json")["candidates"] else "指定区域无唯一匹配"
@@ -118,7 +118,7 @@ def assess(d, case, row, inputs, dt):
             inputs["config"]["rig"],
             labels,
             boxes,
-            row.get("reference"),
+            row.get("reference", wanted),
         )
     )
     directions = [
@@ -137,19 +137,25 @@ def assess(d, case, row, inputs, dt):
         for e in summary["events"]
         if e["name"].startswith("TARGET_")
     ]
+    # 持续阻挡仍核查换挡与已行驶部分的车身轨迹，停稳保持无需满足泊入终态。
+    holding = row["outcome"] == "BLOCKED"
     checks = dict(
         locked=bool(tracks)
+        and len(tracks) == row["replans"] + 1
         and len(set(tracks)) == 1
         and tracks[0] in selection["candidates"]
-        and tracks[0] == t["slot"]["track_id"],
-        target=(wanted == "auto" or row.get("reference") == wanted)
-        and row.get("reference") not in boxes,
-        sequence=valid_sequence(summary["events"]),
+        and (holding or tracks[0] == t["slot"]["track_id"]),
         shift=len(stops) == len(directions)
         and max(stops, default=1) < case["limits"]["stop_mps"],
         clearance=row["min_gap_m"] >= case["limits"]["margin_m"],
         line=row["max_other_m2"] <= 1e-5,
     )
+    if not holding:
+        checks.update(
+            target=(wanted == "auto" or row.get("reference") == wanted)
+            and row.get("reference") not in boxes,
+            sequence=valid_sequence(summary["events"]),
+        )
     for key, ok in checks.items():
         if not ok:
             row.update(status="FAIL", reason=(row["reason"] + ", " + key).strip(", "))

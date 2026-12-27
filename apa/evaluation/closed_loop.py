@@ -57,7 +57,7 @@ def movie(out, images, log, grid, cells, segments, v, p):
             panel,
             [pix(s["pose"][:, :2])],
             False,
-            [(255, 194, 69), (122, 241, 143)][j],
+            [(255, 194, 69), (122, 241, 143)][int(s["direction"] < 0)],
             3,
             cv2.LINE_AA,
         )
@@ -82,7 +82,9 @@ def movie(out, images, log, grid, cells, segments, v, p):
             cv2.polylines(image, [box], True, (255, 255, 255), 2, cv2.LINE_AA)
             cv2.line(image, box[0], box[1], (255, 190, 52), 4)
             mode = (
-                ("FORWARD" if r["segment"] == 0 else "REVERSE") if f in rows else "HOLD"
+                ("FORWARD" if segments[r["segment"]]["direction"] > 0 else "REVERSE")
+                if f in rows
+                else "HOLD"
             )
             lines = [
                 f"Town05     /     {mode}     /     {(f-first)*p['dt']:.1f} s",
@@ -150,7 +152,7 @@ def curves(folder, log, dt):
             label(f"{hi-(hi-lo)*j/4:.2f}", 14, y + 5)
         for key in keys:
             color = (241, 177, 61) if key == "desired" else (167, 227, 89)
-            for gear in [0, 1]:
+            for gear in sorted({r["segment"] for r in rows}):
                 pts = [
                     (
                         round(78 + 888 * (r["frame"] - start) * dt / duration),

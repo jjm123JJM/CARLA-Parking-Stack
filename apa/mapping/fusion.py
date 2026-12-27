@@ -111,10 +111,8 @@ def fuse(m, views, poses, bev, echoes, rig, params):
         confirm <= count <= 255
         and 0 < cfg["free_max"] < 0.5 < cfg["occupied_min"] < 1
         and 0 < cfg["arc_m"] <= 0.3
-        and 0 <= cfg["risk_margin_m"] <= 0.2
         and 0 < cfg["bright_delta"] < 150
         and 0 < cfg["paint_half_width_m"] < 0.5
-        and cfg["risk_weight_m"] >= 0
     ):
         raise ValueError("无效融合配置")
     road, obj, seen = visual(

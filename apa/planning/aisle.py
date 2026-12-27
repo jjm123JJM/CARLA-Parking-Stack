@@ -22,7 +22,7 @@ def candidates(start, end, cells, grid, v, tracking, policy, parking, search_cfg
             cv2.distanceTransform((cells != 1).astype("uint8"), cv2.DIST_L2, 5)
             * grid.resolution_m
         )
-        if "risk_margin_m" in parking:
+        if "map_risk" in parking:
             # 风险只收紧优化偏好，不修改最终碰撞检查和未知区禁行约束。
             field -= parking["risk_margin_m"] * cv2.GaussianBlur(
                 parking["map_risk"], (9, 9), 2
@@ -102,7 +102,9 @@ def candidates(start, end, cells, grid, v, tracking, policy, parking, search_cfg
                     err * 400,
                     (z[:, :gears] - lengths) * 0.15,
                     np.diff(k, axis=2).reshape(len(z), -1) * 1.3,
-                    k[:, -1, -1:] * 2,
+                    # 抑制挡内曲率突变，末段逐步回正以降低车角对航向误差的敏感度。
+                    np.diff(k, 2, axis=2).reshape(len(z), -1) * 0.65,
+                    k[:, -1, -2:] * np.array([1.5, 4.0]),
                     np.minimum(dist - 0.23, 0).reshape(len(z), -1) * 5,
                 ],
                 1,

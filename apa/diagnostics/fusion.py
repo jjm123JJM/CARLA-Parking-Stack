@@ -12,6 +12,36 @@ from apa.runtime.selection import options
 from apa.runtime.runner import batch_name, DEFAULT_RIG
 
 
+def stress_risk(m, targets, rig, parking, params, choice):
+    # 只扰动风险层。车位终态包含的中心小块无法绕行，用来隔离单格门限。
+    from apa.planning.motion import footprint
+
+    x, y = m.grid.mesh()
+    center = footprint(choice[4], rig).mean(axis=0)
+    patch = (abs(x - center[0]) < 0.10) & (abs(y - center[1]) < 0.10)
+    result = {}
+    for name, area, level in (
+        ("local", patch, 0.95),
+        ("distributed", m.base == 1, 0.45),
+    ):
+        risk = m.risk.copy()
+        risk[area] = level
+        for enabled in (False, True):
+            opts = dict(parking, map_risk=risk)
+            if not enabled:
+                opts["risk_limit" if name == "local" else "exposure_limit"] = 1.0
+            candidate, why = choose(
+                targets, m.base, m.grid, rig, opts, params["search"], params["tracking"]
+            )
+            result[name + ("_on" if enabled else "_off")] = dict(
+                cells=int(area.sum()),
+                level=level,
+                solved=candidate is not None,
+                reasons=why,
+            )
+    return result
+
+
 def replay(folder, snap, out):
     def load(name):
         return json.loads(read(folder / (name + ".json")))
@@ -70,8 +100,10 @@ def replay(folder, snap, out):
         parking = options(params, m.risk)
         parking.update(observed=slots, aisle=params["aisle"])
         if mode == "no_risk":
-            for key in ("map_risk", "map_weight", "risk_margin_m"):
-                parking.pop(key)
+            # 对照仍按相同的初值预算比较路径，消除软风险和两道风险门限。
+            parking.update(
+                map_weight=0.0, risk_margin_m=0.0, risk_limit=1.0, exposure_limit=1.0
+            )
         choice, why = choose(
             targets, m.base, m.grid, rig, parking, params["search"], params["tracking"]
         )
@@ -92,6 +124,8 @@ def replay(folder, snap, out):
             if info["changed_cells"] or info["changed_risk_cells"]:
                 raise ValueError(f"{folder.name} 离线重建与采集地图不一致")
             render(out / f"{folder.name}.png", m, views[-1][0], targets, choice)
+            if choice is not None:
+                result["stress"] = stress_risk(m, targets, rig, parking, params, choice)
     return result
 
 

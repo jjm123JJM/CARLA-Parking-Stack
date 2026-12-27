@@ -52,6 +52,49 @@ class Activation(unittest.TestCase):
             m.run()
             m.record.stop.assert_called_once_with(expected, m)
 
+    def test_replan_limit(self):
+        m = Mission.__new__(Mission)
+        m.search = Mock()
+        m.t = 0
+        m.record = Mock()
+        m.params = {"tracking": {"max_replans": 1}}
+        m.rear = Mock(return_value=np.array([1.0, 2.0, 0.0]))
+        m.plan = Mock(return_value=(0, 7, [], {"track_id": 7}, None, None))
+        tracker = Mock()
+        tracker.execute.return_value = False
+        tracker.wait.return_value = True
+        m.tracker_factory = Mock(return_value=tracker)
+        m.run()
+        self.assertEqual(m.plan.call_count, 2)
+        m.plan.assert_called_with(m.rear.return_value)
+        self.assertEqual(m.slots, [{"track_id": 7}])
+        m.record.stop.assert_called_once_with("REPLAN_LIMIT", m)
+
+    def test_blocked_or_fault(self):
+        for reason in (
+            None,
+            "NEAR_OBSTACLE",
+            "SENSOR_TIMEOUT",
+            "SENSOR_FAULT",
+            "LOCALIZATION_UNRELIABLE",
+        ):
+            m = Mission.__new__(Mission)
+            m.search = Mock()
+            m.plan = Mock(return_value=(0, 7, [], {"track_id": 7}, None, None))
+            m.record = Mock()
+            m.params = {"tracking": {"max_replans": 2}}
+            m.t = 30
+            m.inhibit = reason
+            tracker = Mock()
+            tracker.execute.return_value = False
+            tracker.wait.return_value = False
+            m.tracker_factory = Mock(return_value=tracker)
+            m.run()
+            m.record.stop.assert_called_once_with(
+                "BLOCKED" if reason in (None, "NEAR_OBSTACLE") else reason, m
+            )
+            m.plan.assert_called_once()
+
     def test_support(self):
         m = Map(np.zeros(3))
         scan = (np.array([[1.0, 1.0], [1.0, 1.0]]), np.array([[1.0, 1.0]]))

@@ -116,11 +116,13 @@ python -m apa.apps.diagnose drive
 
 ## CARLA 泊车闭环验证
 
-先完成同一会话的占用、规划与对比实验。启动独占、空闲、异步的 CARLA 服务后执行 `python -m apa.apps.diagnose closed_loop`。程序按需切换到 Town05_Opt，在同一个静态场景执行标准起点和左右各偏移 5 cm 的三个实验。恢复天气和时钟，地图保持 Town05_Opt。
+先运行 `python -m apa.apps.benchmark --suite nearfield` 生成静止任务的实测计划。启动独占、空闲、异步的 CARLA 服务后执行 `python -m apa.apps.diagnose closed_loop`。程序按需切换到 Town05_Opt，在同一个静态场景执行标准起点和左右各偏移 5 cm 的三个实验。恢复天气和时钟，地图保持 Town05_Opt。
 
-使用离线观测重建局部地图，主车在候选帧位姿静止起步。CARLA 提供实时位姿和速度。俯视相机只录制标准组。未在线重做感知、定位或动态避障。只适用于该仿真场景。
+使用同一静止任务的冻结地图与已下发轨迹，按原场景重新生成邻车。CARLA 提供实时位姿和速度。俯视相机只录制标准组。未在线重做感知、定位或动态避障。只适用于该仿真场景。
 
 [实验参数](../config/tracking.json) · [算法和验收](architecture.md#静态地图闭环跟踪)。results/closed_loop 包含 closed_loop.mp4、parked.png、tracking.png、summary.json、log.json、trajectory.json、grid.npz 和两组偏移试验日志。
+
+在线控制诊断见[规划与跟踪](tracking.md)。`python -m apa.apps.diagnose tracking` 离线复核当前主线配置、评分、几何路径、曲率与速度，包括重规划。加 `--repeat` 会重新执行两次静止和一次失锁。加 `--actuator` 单独运行五条阶跃标定。
 
 ## 适用范围
 

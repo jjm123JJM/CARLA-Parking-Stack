@@ -8,6 +8,7 @@ from apa.adapters.projection import projection, Receiver, PROFILES
 from apa.storage import ROOT, read, write_json
 
 from apa.odometry import Odometry
+from apa.control import validate_tracking
 from apa.runtime.mission import Mission
 from apa.runtime.recording import Recorder
 from apa.evaluation.benchmark import clean
@@ -60,6 +61,15 @@ def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
         raise ValueError("时钟不一致")
     if params["occupancy"]["grid_m"] != 0.2 or params["tracking"]["cell_m"] != 0.05:
         raise ValueError("当前规划器要求 20 cm 和 5 cm 两级网格")
+    t = params["tracking"]
+    validate_tracking(t)
+    policy = params["parking"]
+    if not (
+        0 <= policy["risk_margin_m"] <= 0.2
+        and 0 <= policy["risk_weight_m"] < float("inf")
+        and 0 < policy["exposure_limit"] <= policy["risk_limit"] <= 1
+    ):
+        raise ValueError("无效规划风险参数")
     return dict(
         **(
             {"evaluation_slots": record("maps", "town05_aisle_labels")["slots"]}

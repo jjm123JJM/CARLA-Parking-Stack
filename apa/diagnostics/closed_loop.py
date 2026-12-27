@@ -2,12 +2,12 @@
 import json
 import numpy as np
 from apa.storage import ROOT, experiment, read, write_json
-from apa.planning.profile import profile
+from apa.diagnostics.aisle import recorded_plan
 from apa.planning.collision import sweep
-from apa.mapping.dense import dense
-from apa.scenarios.catalog import record
+from apa.contracts import GridSpec
+from apa.planning.online import risk_goal
 from apa.evaluation.benchmark import terminal_checks
-from apa.adapters.sequence import scan_at
+from apa.runtime.runner import inputs
 from apa.evaluation.closed_loop import grade, movie, actual_sweep, curves
 
 
@@ -19,37 +19,30 @@ def main(argv=None):
     def load(name):
         return json.loads(read(ROOT / name))
 
-    d = load("results/comparison/runs.json")
-    m = load("results/occupancy/map.json")
-    seq = load("results/occupancy_input/sequence.json")
-    if not d["session"] == seq["session"] == m["session"]:
-        raise ValueError("序列不匹配")
-    candidates = [
-        s
-        for s in d["runs"]
-        if s["robust"] and s["hybrid"]["ok"] and s["hybrid"]["changes"] == 1
-    ]
-    if not candidates:
-        raise RuntimeError("没有通过几何筛选的一次换挡路径")
-    case = min(candidates, key=lambda a: a["hybrid"]["length_m"])
-    i = case["index"]
-    origin = seq["frames"][i]
-    if origin["frame"] != case["frame"]:
-        raise ValueError("目标错帧")
-    v = d["vehicle"]
-    p = load("config/tracking.json")
-    g, c, inferred, offsets = dense(
-        ROOT / "results/occupancy_input",
-        seq,
-        m["frames"],
-        i,
-        v,
-        p,
-        m["params"],
-        scan_at,
-    )
-    plan = profile(case, v, p)
+    # 使用主线静止任务实际下发的轨迹，固定地图并用仿真位姿隔离控制误差。
+    batch = "results/benchmarks/nearfield-production-robust/"
+    folder = batch + "stationary_01/"
+    scenario = load(folder + "scenario.json")
+    snap = load(batch + "inputs.json")
+    if inputs(scenario, "robust") != snap:
+        raise ValueError("请先重采当前近场批次")
+    scene = scenario["scene"]
+    origin = scene["ego_spawn"]
+    frame = load(folder + "summary.json")["events"][0]["frame"]
+    slot, plan = recorded_plan(ROOT / folder, frame)
+    v = snap["config"]["rig"]
+    p = snap["parameters"]["tracking"]
+    substeps = snap["parameters"]["localization"]["physics_substeps"]
+    goal = risk_goal(slot, v)[0]
+    g = GridSpec(400, 400, p["cell_m"])
+    c = np.load(ROOT / folder / "map.npy")
+    with np.load(ROOT / folder / "evidence.npz") as layers:
+        inferred = layers["inferred"]
     path = np.vstack([s["pose"] for s in plan])
+    refs = [
+        dict(id=r["id"], corners_world_m=r["corners"])
+        for r in snap["reference"]["slots"]
+    ]
 
     def check(track):
         mask = sweep(track, g, v, dict(sample_m=p["step_m"], margin_m=p["margin_m"]), 3)
@@ -69,7 +62,7 @@ def main(argv=None):
 
     with experiment(ROOT / "results/closed_loop") as out:
         images = {}
-        log = run(out, load("config/town05_parking.json"), origin, v, p, plan, images)
+        log = run(out, scene, origin, v, p, plan, images, substeps=substeps)
         write_json(out / "log.json", log)
         np.savez_compressed(out / "grid.npz", cells=c, inferred=inferred)
         write_json(
@@ -82,23 +75,24 @@ def main(argv=None):
                 for s in plan
             ],
         )
-        slot = next(
-            s for s in d["refined"][i]["slots"] if s["track_id"] == case["track"]
-        )
         report = grade(
             log,
-            np.array(case["goal"]),
+            goal,
             v,
             origin,
-            load("config/town05_parking_slots_reference.json")["slots"],
+            refs,
             slot,
         )
         report.update(
-            session=d["session"],
-            frame=case["frame"],
-            track=case["track"],
+            session=next(
+                e["session"]
+                for e in load(batch + "manifest.json")["runs"]
+                if e["id"] == "stationary_01"
+            ),
+            frame=frame,
+            track=slot["track_id"],
             params=p,
-            scans=len(offsets),
+            substeps=substeps,
             planned=planned,
             duration_s=(log["end_frame"] - log["rows"][0]["frame"]) * p["dt"],
             lengths_m=[s["s"][-1] for s in plan],
@@ -111,20 +105,21 @@ def main(argv=None):
                 sub.mkdir()
                 test = run(
                     sub,
-                    load("config/town05_parking.json"),
+                    scene,
                     origin,
                     v,
                     p,
                     plan,
                     offset_m=offset,
+                    substeps=substeps,
                 )
                 write_json(sub / "log.json", test)
                 score = grade(
                     test,
-                    np.array(case["goal"]),
+                    goal,
                     v,
                     origin,
-                    load("config/town05_parking_slots_reference.json")["slots"],
+                    refs,
                     slot,
                 )
                 score.update(offset_m=offset, actual=actual_sweep(test, c, g, v, p))
@@ -136,7 +131,7 @@ def main(argv=None):
             and report["actual"].get("unknown", 1) == 0
             and all(
                 terminal_checks(
-                    record("templates", "reverse")["limits"],
+                    scenario["limits"],
                     report["speed_end"],
                     report["position_error_m"],
                     report["yaw_error_deg"],

@@ -71,10 +71,39 @@ class Recorder:
         self.save("planning", self.times)
         return choice
 
+    def replan_input(self, frame, snapshot, start):
+        # 即使重规划无解，也能按原始输入核对拒绝原因。
+        np.savez_compressed(
+            self.out / f"replan_{frame}.npz",
+            cells=snapshot.cells,
+            risk=snapshot.risk,
+            start=start,
+        )
+
     def target(self, m, plan, slot):
         if "search" in plan[0]:
             self.save(f"search_{m.t}", plan[0]["search"])
+        self.save(
+            f"trajectory_{m.t}",
+            [
+                dict(
+                    direction=a["direction"],
+                    s=a["s"].tolist(),
+                    curvature=a["k"].tolist(),
+                    speed=a["speed"].tolist(),
+                )
+                for a in plan
+            ],
+        )
         self.paths[m.t] = (plan, slot)
+        # 即使中途停止也保留几何路径、动态地图和重规划起点。原点固定为首次规划帧。
+        self.save(
+            "plans",
+            {
+                str(t): dict(slot=s, path=[z["pose"].tolist() for z in path])
+                for t, (path, s) in self.paths.items()
+            },
+        )
         self.maps[m.t] = m.map.cells(m.t)
 
     def stop(self, reason, m):

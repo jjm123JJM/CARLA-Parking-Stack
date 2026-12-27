@@ -2,13 +2,26 @@
 import carla, cv2, time
 import numpy as np
 from apa.adapters.session import session
-from apa.control import command
+from apa.control import (
+    command,
+    ticks,
+    limited,
+    exceeded,
+    settled,
+    TrackingState,
+    validate_tracking,
+)
 
 
-def run(folder, scene, origin, v, p, segments, images=None, offset_m=0.0):
+def run(folder, scene, origin, v, p, segments, images=None, offset_m=0.0, *, substeps):
+    validate_tracking(p)
+    last = 0.0
     rows = []
     hits = []
-    with session(folder, scene, p["dt"]) as st:
+    with session(folder, scene, p["dt"], substeps=substeps) as st:
+        from apa.adapters.parking import populate
+
+        populate(st, scene["parked"], folder, scene.get("parked_colors"))
         w = st.world
         lib = w.get_blueprint_library()
         yaw = np.radians(origin["yaw_deg"])
@@ -59,10 +72,14 @@ def run(folder, scene, origin, v, p, segments, images=None, offset_m=0.0):
             st.listening.append(camera)
 
         def drive(reverse, steer, throttle, brake):
+            nonlocal last
+            last = limited(steer, last, p)
             vehicle.apply_control(
                 carla.VehicleControl(
                     reverse=reverse,
-                    steer=float(steer),
+                    manual_gear_shift=True,
+                    gear=-1 if reverse else 1,
+                    steer=last,
                     throttle=float(throttle),
                     brake=float(brake),
                 )
@@ -86,40 +103,40 @@ def run(folder, scene, origin, v, p, segments, images=None, offset_m=0.0):
         for j, segment in enumerate(segments):
             reverse = segment["direction"] < 0
             pose, speed = observe()
-            if speed > 0.03 or hits:
+            if speed > p["shift_max_mps"] or hits:
                 status = "not_stopped"
                 break
-            steer = command(segment, pose, speed, p)["steer"]
+            initial = command(segment, pose, speed, p)
             # 停稳后换挡和预转向，执行中不瞬移、不修改物理状态。
-            for _ in range(20):
-                drive(reverse, steer, 0, 1)
-            for i in range(int(30 / p["dt"])):
+            for _ in range(ticks(p, "shift_s")):
+                drive(reverse, initial.state.steer, 0, 1)
+            previous = TrackingState(initial.state.progress, speed, last)
+            for i in range(ticks(p, "segment_timeout_s")):
                 pose, speed = observe()
-                cmd = command(segment, pose, speed, p)
+                cmd = command(segment, pose, speed, p, previous)
+                previous = cmd.state
                 rows.append(
                     dict(
                         frame=w.get_snapshot().frame,
                         segment=j,
                         pose=pose.tolist(),
-                        speed=speed,
                         gear=vehicle.get_control().gear,
-                        **cmd,
+                        speed=speed,
+                        progress=previous.progress,
+                        stop=cmd.stop,
+                        **cmd.actuation,
+                        **cmd.diagnostics,
                     )
                 )
-                if (
-                    hits
-                    or speed > 1.6
-                    or abs(cmd["lateral"]) > 0.32
-                    or cmd["remaining"] < -0.15
-                ):
+                if hits or speed > 1.6 or exceeded(cmd, p):
                     status = "abort"
                     break
-                if cmd["remaining"] < 0.02 and speed < 0.015:
+                if settled(cmd, p):
                     break
-                drive(reverse, cmd["steer"], cmd["throttle"], cmd["brake"])
+                drive(reverse, **cmd.actuation)
             else:
                 status = "timeout"
-            for _ in range(12):
+            for _ in range(ticks(p, "settle_s")):
                 drive(reverse, 0, 0, 1)
             print(status, j, observe(), cmd, flush=True)
             if status != "complete":

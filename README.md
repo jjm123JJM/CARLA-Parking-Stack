@@ -16,6 +16,8 @@
 
 上图来自 Town05_Opt 的一次独立横穿实验，约 4 倍速。左侧俯视相机只负责录像。右侧显示搜位和跟踪状态。该演示仅用于说明流程。
 
+[风险约束、轨迹跟踪与受阻重规划](docs/tracking.md) · [横穿与持续阻挡场景](scenarios/suites/obstruction.json)
+
 ## 系统如何工作
 
 ![在线任务与重规划回路](docs/assets/architecture.svg)
@@ -87,7 +89,7 @@ python -m apa.apps.compare_benchmarks --suite native
 
 - `apa/` 放正式实现，`config/` 放车辆和算法参数，`scenarios/` 放任务与独立标注，`tests/` 放回归，`docs/` 放技术说明。
 - 当前只验证了平坦直行通道的垂直泊入，采用同步仿真与理想化 IMU 罗盘。重规划锁定已选车位，持续更新激光地图。[受限通道实验](docs/aisle.md)已观察到一次和五次换向。未验证实车安全和实时性能。
-- [定位退化闭环](docs/localization.md)已验证低速轮速标定与有条件融合。最新五次定向泊入四次通过，一次检测余量不足，运动轮速对位置精度的影响随工况变化。
+- [定位退化闭环](docs/localization.md)已验证低速轮速标定与有条件融合。第三阶段五次定向泊入四次通过，一次检测余量不足，运动轮速对位置精度的影响随工况变化。
 
 ## 项目状态
 

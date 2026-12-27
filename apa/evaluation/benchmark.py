@@ -63,6 +63,48 @@ def reference_speed(t, dt):
     return np.maximum(motion, measured)
 
 
+def recovery_valid(events, log, speed, policy, dt, stop_limit):
+    # 用独立速度、障碍计数和抑制原因逐帧复算，不信任运行时累计值。
+    first = log[0]["frame"]
+    brake = stop = None
+    count = 0
+    required = round(policy["clear_s"] / dt)
+    for e in events:
+        frame = e["frame"] - first
+        if e["name"] == "BRAKE":
+            if brake is not None:
+                return False
+            brake = frame
+        elif e["name"] == "STOP":
+            if brake is None or stop is not None or frame <= brake:
+                return False
+            stop = frame
+        elif e["name"] == "REPLAN":
+            count += 1
+            if (
+                stop is None
+                or frame - stop < required
+                or count > policy["max_replans"]
+                or frame - brake > round(policy["hold_s"] / dt)
+                or log[stop]["truth_speed_mps"] >= stop_limit
+                or np.any(speed[stop + 1 : frame + 1] >= stop_limit)
+            ):
+                return False
+            for i in range(frame - required + 1, frame + 1):
+                row = log[i]
+                if (
+                    row.get("phase") != "HOLD"
+                    or row.get("watch_hits") != 0
+                    or row.get("inhibit", "missing") is not None
+                    or speed[i] >= policy["hold_stop_mps"]
+                ):
+                    return False
+            brake = stop = None
+        elif brake is not None and e["name"] in ("PARKED", "FORWARD", "REVERSE"):
+            return False
+    return brake is None or (stop is not None and events[-1]["name"] == "BLOCKED")
+
+
 def evaluate(case, s, t, inputs, dt):
     limits = case["limits"]
     expect = case["expect"]
@@ -136,6 +178,19 @@ def evaluate(case, s, t, inputs, dt):
         time=duration <= limits["seconds"],
         stopped=speed[-1] < limits["stop_mps"],
     )
+    if "PLAN" in names:
+        steering = np.array([r["control"].get("steer", 0.0) for r in log[at("PLAN") :]])
+        checks["steering"] = bool(
+            np.all(np.abs(steering) <= 1)
+            and np.all(
+                np.abs(np.diff(steering))
+                <= inputs["parameters"]["tracking"]["steer_rate_s"] * dt + 1e-9
+            )
+        )
+    if "REPLAN" in names or ("BRAKE" in names and expect != "hold"):
+        checks["recovery"] = recovery_valid(
+            events, log, speed, inputs["parameters"]["tracking"], dt, limits["stop_mps"]
+        )
     if order and expect != "park":
         trigger = at(required[2])
         b = at("BRAKE")
@@ -147,9 +202,10 @@ def evaluate(case, s, t, inputs, dt):
             stop_distance_m=float(path[trigger:stop].sum()),
             hold_s=(until - stop - 1) * dt,
         )
+        # 12 个 50 ms 步相乘比 0.6 大一个浮点间隔，只消除这一个表示误差。
         checks.update(
             response=speed[trigger] > limits["stop_mps"]
-            and metrics["response_s"] <= limits["max_stop_s"],
+            and metrics["response_s"] <= np.nextafter(limits["max_stop_s"], np.inf),
             stationary=max(
                 log[stop]["truth_speed_mps"],
                 np.max(speed[stop + 1 : until], initial=0.0),
@@ -160,7 +216,11 @@ def evaluate(case, s, t, inputs, dt):
         checks["blocked"] = (
             names[-1] == "BLOCKED"
             and not {"PARKED", "REPLAN", "REVERSE"}.intersection(names)
-            and metrics.get("hold_s", 0) >= 8
+            and metrics.get("hold_s", 0) >= limits["min_hold_s"]
+            and (
+                log[-1].get("inhibit") == "NEAR_OBSTACLE"
+                or (log[-1].get("inhibit") is None and log[-1].get("watch_hits", 0) > 0)
+            )
         )
     else:
         checks["parked"] = names[-1] == "PARKED"
@@ -242,6 +302,7 @@ def score_run(d, entry, inputs, dt):
             )
         )
         if row["outcome"] in {
+            "REPLAN_LIMIT",
             "NO_FEASIBLE_PATH",
             "LOCALIZATION_UNRELIABLE",
             "SENSOR_TIMEOUT",

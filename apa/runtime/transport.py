@@ -133,6 +133,7 @@ def inhibit_reason(bus, params):
         return None
     if any(bus.latest(k) is None for k in ("nav", "camera", "lidar")):
         return "SENSOR_TIMEOUT"
+    near = False
     for key in params["ultrasonic"]["mounts"]:
         m = bus.latest("uss/" + key)
         if m is None:
@@ -143,5 +144,5 @@ def inhibit_reason(bus, params):
             m.value.distance_m is not None
             and m.value.distance_m <= params["ultrasonic"]["stop_m"]
         ):
-            return "NEAR_OBSTACLE"
-    return None
+            near = True
+    return "NEAR_OBSTACLE" if near else None

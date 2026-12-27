@@ -8,5 +8,9 @@
   ],
   "sample_m": 0.08,
   "margin_m": 0.08,
-  "unknown_weight": 5
+  "unknown_weight": 5,
+  "risk_weight_m": 1.5,
+  "risk_limit": 0.85,
+  "exposure_limit": 0.4,
+  "risk_margin_m": 0.075
 }
