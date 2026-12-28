@@ -4,6 +4,7 @@ from apa.evaluation.references import town05
 import cv2
 import numpy as np
 from apa.pipeline import build, Stream
+from apa.resources import CONFIG
 from apa.storage import ROOT, experiment, read, save_image, write_json
 from apa.adapters.sequence import sample_at
 from apa.evaluation.slots import evaluate
@@ -71,7 +72,7 @@ def main(argv=None):
         raise ValueError("需要局部标定回放")
     _, grid, fn = build(cfg)
     stream = Stream(fn, cfg["sync"])
-    params = json.loads(read(ROOT / "config/slots.json"))
+    params = json.loads(read(CONFIG / "slots.json"))
     detect = StripeDetector(grid, params)
     tracker = SlotTracker(params)
     results = []

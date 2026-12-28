@@ -4,6 +4,7 @@ import hashlib
 import json
 
 
+from apa.resources import CONFIG
 from apa.storage import ROOT, experiment
 from apa.adapters.carla_capture import capture
 from apa.pipeline import produce, build
@@ -25,7 +26,7 @@ def main(argv=None):
     check_native(cfg["rig"])
     target = args.output or ROOT / "results/town05_parking/latest"
     config = json.loads(
-        (ROOT / "config/town05_parking.json").read_text(encoding="utf8")
+        (CONFIG / "town05_parking.json").read_text(encoding="utf8")
     )
     keys(
         config,

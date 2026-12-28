@@ -1,3 +1,86 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 470" width="1080" height="470" role="img"><title>Online mission</title>
-<defs><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#506982"/></marker></defs>
-<rect width="1080" height="470" rx="20" fill="#f3f7fa"/><g font-family="Segoe UI, Arial, sans-serif" fill="#122f45" font-size="18"><text x="32" y="44" font-size="26" fill="#122f45" font-weight="700">CARLA-Parking-Stack    /    Online mission</text><text x="796" y="44" font-size="16" fill="#122f45" font-weight="400">SIMULATION   ·   50 ms / tick</text><rect x="32" y="88" width="306" height="85" rx="12" fill="white"/><rect x="32" y="98" width="5" height="65" rx="2" fill="#096f75"/><text x="51" y="121" font-size="21" fill="#096f75" font-weight="700">01   Vehicle &amp; sensors</text><text x="51" y="151" font-size="17" fill="#122f45" font-weight="400">RGB  /  LiDAR  /  GNSS  /  IMU</text><rect x="387" y="88" width="306" height="85" rx="12" fill="white"/><rect x="387" y="98" width="5" height="65" rx="2" fill="#096f75"/><text x="406" y="121" font-size="21" fill="#096f75" font-weight="700">02   Search &amp; perception</text><text x="406" y="151" font-size="17" fill="#122f45" font-weight="400">IPM   ·   stripes   ·   occupancy</text><rect x="742" y="88" width="306" height="85" rx="12" fill="white"/><rect x="742" y="98" width="5" height="65" rx="2" fill="#096f75"/><text x="761" y="121" font-size="21" fill="#096f75" font-weight="700">03   Stop &amp; consolidate</text><text x="761" y="151" font-size="17" fill="#122f45" font-weight="400">Local map   +   slot uncertainty</text><rect x="742" y="232" width="306" height="85" rx="12" fill="white"/><rect x="742" y="242" width="5" height="65" rx="2" fill="#2956a1"/><text x="761" y="265" font-size="21" fill="#2956a1" font-weight="700">04   Select &amp; plan</text><text x="761" y="295" font-size="17" fill="#122f45" font-weight="400">Hybrid A*   +   Reeds–Shepp</text><rect x="387" y="232" width="306" height="85" rx="12" fill="white"/><rect x="387" y="242" width="5" height="65" rx="2" fill="#2956a1"/><text x="406" y="265" font-size="21" fill="#2956a1" font-weight="700">05   Check &amp; rank</text><text x="406" y="295" font-size="17" fill="#122f45" font-weight="400">Smooth   ·   speed   ·   sweep</text><rect x="32" y="232" width="306" height="85" rx="12" fill="white"/><rect x="32" y="242" width="5" height="65" rx="2" fill="#2956a1"/><text x="51" y="265" font-size="21" fill="#2956a1" font-weight="700">06   Track &amp; monitor</text><text x="51" y="295" font-size="17" fill="#122f45" font-weight="400">Steering   ·   throttle   ·   brake</text><path d="M338 130H385" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><path d="M693 130H740" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><path d="M895 173V230" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><path d="M742 275H695" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><path d="M387 275H340" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><path d="M185 232V175" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><path d="M185 317V359H895V319" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><text x="198" y="209" font-size="15" fill="#122f45" font-weight="400">next tick</text><text x="277" y="350" font-size="17" fill="#122f45" font-weight="400">If blocked, brake and wait. Replan from current rear axle when clear.</text><rect x="32" y="390" width="1016" height="54" rx="10" fill="#153448"/><text x="53" y="424" font-size="20" fill="white" font-weight="600">Independent scoring     /     Recorded telemetry + reference slots + cleanup checks</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 888" width="1500" height="888" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif"><title>自动泊车系统架构</title>
+<rect x="0" y="0" width="1500" height="888" rx="0" fill="#0a1420" stroke="none"/>
+<rect x="32" y="28" width="9" height="32" rx="3" fill="#54e2bf" stroke="none"/>
+<text x="60" y="55" fill="#eff6fa" font-size="31" font-weight="700" text-anchor="start">自动泊车系统架构</text>
+<text x="1464" y="53" fill="#54e2bf" font-size="20" font-weight="700" text-anchor="end">CARLA-PARKING-STACK    /    V1.0</text>
+<rect x="32" y="107" width="317" height="205" rx="15" fill="#132535" stroke="none"/>
+<text x="54" y="143" fill="#54e2bf" font-size="17" font-weight="700" text-anchor="start">01   /   SIMULATOR</text>
+<text x="54" y="189" fill="#eff6fa" font-size="26" font-weight="700" text-anchor="start">CARLA 世界</text>
+<text x="54" y="233" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">Town05_Opt  ·  Model 3</text>
+<text x="54" y="263" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">同步步长 50 ms</text>
+<text x="54" y="293" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">车辆动力学与场景干预</text>
+<rect x="405" y="107" width="317" height="205" rx="15" fill="#132535" stroke="none"/>
+<text x="427" y="143" fill="#54e2bf" font-size="17" font-weight="700" text-anchor="start">02   /   ADAPTERS</text>
+<text x="427" y="189" fill="#eff6fa" font-size="26" font-weight="700" text-anchor="start">传感器与时序</text>
+<text x="427" y="233" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">4 RGB  ·  1 LiDAR  ·  12 USS</text>
+<text x="427" y="263" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">轮速、转向、IMU、GNSS</text>
+<text x="427" y="293" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">时间戳、延迟与有效期</text>
+<rect x="778" y="107" width="317" height="205" rx="15" fill="#132535" stroke="none"/>
+<text x="800" y="143" fill="#54e2bf" font-size="17" font-weight="700" text-anchor="start">03   /   ESTIMATION</text>
+<text x="800" y="189" fill="#eff6fa" font-size="26" font-weight="700" text-anchor="start">感知与定位</text>
+<text x="800" y="233" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">环视投影与标线跟踪</text>
+<text x="800" y="263" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">局部车位候选</text>
+<text x="800" y="293" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">融合定位与误差估计</text>
+<rect x="1151" y="107" width="317" height="205" rx="15" fill="#132535" stroke="none"/>
+<text x="1173" y="143" fill="#54e2bf" font-size="17" font-weight="700" text-anchor="start">04   /   MAPPING</text>
+<text x="1173" y="189" fill="#eff6fa" font-size="26" font-weight="700" text-anchor="start">环境建图</text>
+<text x="1173" y="233" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">多传感器占用融合</text>
+<text x="1173" y="263" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">可通行空间与遮挡</text>
+<text x="1173" y="293" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">风险栅格与边界不确定性</text>
+<rect x="32" y="404" width="317" height="205" rx="15" fill="#132535" stroke="none"/>
+<text x="54" y="440" fill="#71bbff" font-size="17" font-weight="700" text-anchor="start">08   /   EXECUTION</text>
+<text x="54" y="486" fill="#eff6fa" font-size="26" font-weight="700" text-anchor="start">执行与反馈</text>
+<text x="54" y="530" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">转向、油门、制动、换挡</text>
+<text x="54" y="560" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">发送至同一仿真车辆</text>
+<text x="54" y="590" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">下一帧重新观测</text>
+<rect x="405" y="404" width="317" height="205" rx="15" fill="#132535" stroke="none"/>
+<text x="427" y="440" fill="#71bbff" font-size="17" font-weight="700" text-anchor="start">07   /   CONTROL</text>
+<text x="427" y="486" fill="#eff6fa" font-size="26" font-weight="700" text-anchor="start">闭环跟踪</text>
+<text x="427" y="530" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">状态反馈与延迟补偿</text>
+<text x="427" y="560" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">曲率前馈与预瞄跟踪</text>
+<text x="427" y="590" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">受阻制动与净空检查</text>
+<rect x="778" y="404" width="317" height="205" rx="15" fill="#132535" stroke="none"/>
+<text x="800" y="440" fill="#71bbff" font-size="17" font-weight="700" text-anchor="start">06   /   PLANNING</text>
+<text x="800" y="486" fill="#eff6fa" font-size="26" font-weight="700" text-anchor="start">运动规划</text>
+<text x="800" y="530" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">Hybrid A* 与解析连接</text>
+<text x="800" y="560" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">非线性优化与分挡限速</text>
+<text x="800" y="590" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">整车扫掠及风险复核</text>
+<rect x="1151" y="404" width="317" height="205" rx="15" fill="#132535" stroke="none"/>
+<text x="1173" y="440" fill="#71bbff" font-size="17" font-weight="700" text-anchor="start">05   /   DECISION</text>
+<text x="1173" y="486" fill="#eff6fa" font-size="26" font-weight="700" text-anchor="start">车位选择</text>
+<text x="1173" y="530" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">占用与可行性筛选</text>
+<text x="1173" y="560" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">驾驶员选择、确认</text>
+<text x="1173" y="590" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">锁定目标，拒绝错误放行</text>
+<path d="M354 209l45 0" stroke="#54e2bf" fill="none" stroke-width="3" />
+<path d="M399 209l-11.0 -6.0l-0.0 12.0Z" stroke="#54e2bf" fill="#54e2bf" stroke-width="1" />
+<path d="M400 507l-45 0" stroke="#71bbff" fill="none" stroke-width="3" />
+<path d="M355 507l11.0 5.999999999999998l-1.4695761589768238e-15 -12.0Z" stroke="#71bbff" fill="#71bbff" stroke-width="1" />
+<path d="M727 209l45 0" stroke="#54e2bf" fill="none" stroke-width="3" />
+<path d="M772 209l-11.0 -6.0l-0.0 12.0Z" stroke="#54e2bf" fill="#54e2bf" stroke-width="1" />
+<path d="M773 507l-45 0" stroke="#71bbff" fill="none" stroke-width="3" />
+<path d="M728 507l11.0 5.999999999999998l-1.4695761589768238e-15 -12.0Z" stroke="#71bbff" fill="#71bbff" stroke-width="1" />
+<path d="M1100 209l45 0" stroke="#54e2bf" fill="none" stroke-width="3" />
+<path d="M1145 209l-11.0 -6.0l-0.0 12.0Z" stroke="#54e2bf" fill="#54e2bf" stroke-width="1" />
+<path d="M1146 507l-45 0" stroke="#71bbff" fill="none" stroke-width="3" />
+<path d="M1101 507l11.0 5.999999999999998l-1.4695761589768238e-15 -12.0Z" stroke="#71bbff" fill="#71bbff" stroke-width="1" />
+<path d="M1310 318l0 80" stroke="#54e2bf" fill="none" stroke-width="3" />
+<path d="M1310 398l5.999999999999999 -11.0l-12.0 7.347880794884119e-16Z" stroke="#54e2bf" fill="#54e2bf" stroke-width="1" />
+<path d="M190 399l0 -81" stroke="#71bbff" fill="none" stroke-width="3" />
+<path d="M190 318l-6.000000000000001 11.0l12.0 7.347880794884119e-16Z" stroke="#71bbff" fill="#71bbff" stroke-width="1" />
+<text x="209" y="366" fill="#71bbff" font-size="18" font-weight="500" text-anchor="start">反馈</text>
+<path d="M564 398 V356 H937" stroke="#ffbd63" fill="none" stroke-width="3" />
+<path d="M937 356l0 42" stroke="#ffbd63" fill="none" stroke-width="3" />
+<path d="M937 398l5.999999999999999 -11.0l-12.0 7.347880794884119e-16Z" stroke="#ffbd63" fill="#ffbd63" stroke-width="1" />
+<rect x="625" y="336" width="257" height="39" rx="12" fill="#0a1420" stroke="none"/>
+<text x="752" y="363" fill="#ffbd63" font-size="18" font-weight="600" text-anchor="middle">净空后从当前位姿重规划</text>
+<rect x="32" y="655" width="1436" height="82" rx="14" fill="#292728" stroke="none"/>
+<text x="58" y="705" fill="#ffbd63" font-size="23" font-weight="700" text-anchor="start">驾驶员 HMI  与安全状态管理</text>
+<text x="501" y="706" fill="#eff6fa" font-size="22" font-weight="500" text-anchor="start">选位确认     /     暂停与恢复     /     人工接管     /     安全停车     /     故障保护</text>
+<path d="M564 653l0 -38" stroke="#ffbd63" fill="none" stroke-width="3" />
+<path d="M564 615l-6.000000000000001 11.0l12.0 7.347880794884119e-16Z" stroke="#ffbd63" fill="#ffbd63" stroke-width="1" />
+<path d="M1310 653l0 -38" stroke="#ffbd63" fill="none" stroke-width="3" />
+<path d="M1310 615l-6.000000000000001 11.0l12.0 7.347880794884119e-16Z" stroke="#ffbd63" fill="#ffbd63" stroke-width="1" />
+<rect x="32" y="758" width="1436" height="94" rx="14" fill="#132535" stroke="none"/>
+<text x="58" y="813" fill="#a4bccb" font-size="23" font-weight="700" text-anchor="start">离线独立评价</text>
+<text x="300" y="813" fill="#eff6fa" font-size="21" font-weight="500" text-anchor="start">仿真真值、参考标注与运行记录     →     车角余量、碰撞、响应与终态     ·     评分不回传算法</text>
+</svg>

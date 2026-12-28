@@ -1,5 +1,9 @@
 # 局部里程计与 GNSS 退化
 
+[文档中心](README.md) · [观测时序](sensors.md) · [E05 失锁结果](v1-summary.md)
+
+V1.0 使用本页的局部估计链路。低速轮速专项保留为研究记录，未获得实车轮速精度结论。
+
 ## 使用
 
 生产传感器配置 production 采用 [五状态 EKF](../apa/odometry.py)。单次和批量共享 [定位参数](../config/localization.json) 和运行内核。
@@ -7,11 +11,11 @@
 在空闲的 CARLA 0.9.16 上从项目根目录运行。每次单例会替换对应定位条件的 results/online、online-outage 或 online-multipath。批量退化实验带独立后缀。需要保留融合历史批次时，正常组用单例入口。
 
 ~~~powershell
-python -m apa.apps.online --suite nearfield --case stationary
-python -m apa.apps.online --suite nearfield --case stationary --localization outage
-python -m apa.apps.online --suite nearfield --case stationary --localization multipath
+carla-parking run --suite nearfield --case stationary
+carla-parking run --suite nearfield --case stationary --localization outage
+carla-parking run --suite nearfield --case stationary --localization multipath
 python -m apa.apps.benchmark --suite coverage --localization outage
-python -m apa.apps.online --suite coverage --case partial
+carla-parking run --suite coverage --case partial
 $env:APA_REQUIRE_REPLAY=1
 python -m unittest discover -s tests -v
 ~~~

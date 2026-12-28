@@ -5,6 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from apa.contracts import GridSpec
+from apa.resources import CONFIG
 from apa.storage import ROOT, write_json
 from apa.evaluation.surround import validate
 from apa.evaluation.references import overlay_references, read
@@ -45,7 +46,7 @@ def evaluate(run):
     )
     summary.unlink(missing_ok=True)
     (run / "evaluation_slots_overlay.png").unlink(missing_ok=True)
-    config = read(ROOT / "config/town05_parking.json")
+    config = read(CONFIG / "town05_parking.json")
     refs = town05()
     base = validate(run, fail=False)
     cfg = read(run / "fusion_report.json")["config"]

@@ -1,12 +1,18 @@
 # 驾驶员控制台与任务状态
 
-在 Windows 上启动 CARLA 0.9.16，在项目根目录使用带 Tk 的 carla 环境执行以下命令。场景会使用 Town05_Opt，请独占仿真器。
+[文档中心](README.md) · [选位代码](../apa/runtime/selection.py) · [状态管理](../apa/runtime/driver.py)
+
+![点击、暂停与恢复的独立脚本演示](assets/driver_hmi.gif)
+
+[观看选位、确认、暂停与恢复演示](showcase.md#驾驶员交互) · 画面取自独立的脚本点击闭环。
+
+在 Windows 上启动 CARLA 0.9.16，在项目根目录使用带 Tk 的项目环境执行以下命令。场景会使用 Town05_Opt，请独占仿真器。
 
 ```powershell
-python -m apa.apps.online --suite driver --case choice --select user
+carla-parking interactive
 ```
 
-多车位场景可以先选一个绿色车位，再点击另一个，最后单独确认。改用 `--suite driver --case unavailable` 可查看候选均被占用时的拒绝页面。
+多车位场景可以先选一个绿色车位，再点击另一个，最后单独确认。改用 `carla-parking run --suite driver --case unavailable --select user` 可查看候选均被占用时的拒绝页面。
 
 窗口显示估计的局部地图、候选编号、车身、轨迹和速度。初始车头向上，箭头随车辆转动。候选来自选位时的快照，执行时检查实时障碍。独立参考编号 P06 只用于事后评价。省略选位参数可沿用场景原有策略。
 

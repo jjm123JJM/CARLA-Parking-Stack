@@ -1,3 +1,159 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 620" width="1080" height="620" role="img"><title>Vehicle sensor installation</title>
-<defs><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#506982"/></marker></defs>
-<rect width="1080" height="620" rx="20" fill="#f3f7fa"/><g font-family="Segoe UI, Arial, sans-serif" fill="#122f45" font-size="18"><text x="32" y="44" font-size="26" fill="#122f45" font-weight="700">Sensor layout    /    Model 3</text><text x="32" y="74" font-size="17" fill="#122f45" font-weight="400">Actor frame   ·   +x forward   ·   +y right   ·   metres</text><rect x="151" y="145" width="178" height="394" rx="45" fill="#d6e3ee" stroke="#577289" stroke-width="2"/><rect x="174" y="216" width="132" height="233" rx="31" fill="#fff"/><path d="M240 308V195" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><path d="M240 344H418" fill="none" stroke="#506982" stroke-width="2.5" marker-end="url(#a)"/><text x="251" y="207" font-size="18" fill="#122f45" font-weight="400">+x</text><text x="382" y="332" font-size="18" fill="#122f45" font-weight="400">+y</text><path transform="translate(240 140) rotate(0)" d="M-22 -17L0 0L22 -17Z" fill="#6ecbc3"/><circle cx="240" cy="140" r="8" fill="#006960"/><text x="215" y="107" font-size="18" fill="#006960" font-weight="700">Front</text><path transform="translate(240 544) rotate(180)" d="M-22 -17L0 0L22 -17Z" fill="#6ecbc3"/><circle cx="240" cy="544" r="8" fill="#006960"/><text x="218" y="591" font-size="18" fill="#006960" font-weight="700">Rear</text><path transform="translate(148 288) rotate(-95)" d="M-22 -17L0 0L22 -17Z" fill="#6ecbc3"/><circle cx="148" cy="288" r="8" fill="#006960"/><text x="49" y="296" font-size="18" fill="#006960" font-weight="700">Left</text><path transform="translate(332 288) rotate(95)" d="M-22 -17L0 0L22 -17Z" fill="#6ecbc3"/><circle cx="332" cy="288" r="8" fill="#006960"/><text x="374" y="296" font-size="18" fill="#006960" font-weight="700">Right</text><circle cx="240" cy="344" r="13" fill="#2851a0"/><circle cx="240" cy="344" r="4" fill="white"/><text x="195" y="382" font-size="18" fill="#2851a0" font-weight="700">Origin</text><text x="484" y="124" font-size="23" fill="#096f75" font-weight="700">RGB cameras</text><text x="485" y="168" font-size="17" fill="#46637a" font-weight="700">Mount</text><text x="580" y="168" font-size="17" fill="#46637a" font-weight="700">x</text><text x="657" y="168" font-size="17" fill="#46637a" font-weight="700">y</text><text x="738" y="168" font-size="17" fill="#46637a" font-weight="700">z</text><text x="812" y="168" font-size="17" fill="#46637a" font-weight="700">Pitch</text><text x="891" y="168" font-size="17" fill="#46637a" font-weight="700">Yaw</text><text x="977" y="168" font-size="17" fill="#46637a" font-weight="700">HFOV</text><text x="485" y="210" font-size="17" fill="#122f45" font-weight="400">Front</text><text x="580" y="210" font-size="17" fill="#122f45" font-weight="400">2.49</text><text x="657" y="210" font-size="17" fill="#122f45" font-weight="400">0</text><text x="738" y="210" font-size="17" fill="#122f45" font-weight="400">0.75</text><text x="812" y="210" font-size="17" fill="#122f45" font-weight="400">−32°</text><text x="891" y="210" font-size="17" fill="#122f45" font-weight="400">0°</text><text x="977" y="210" font-size="17" fill="#122f45" font-weight="400">140°</text><text x="485" y="252" font-size="17" fill="#122f45" font-weight="400">Rear</text><text x="580" y="252" font-size="17" fill="#122f45" font-weight="400">−2.43</text><text x="657" y="252" font-size="17" fill="#122f45" font-weight="400">0</text><text x="738" y="252" font-size="17" fill="#122f45" font-weight="400">0.90</text><text x="812" y="252" font-size="17" fill="#122f45" font-weight="400">−32°</text><text x="891" y="252" font-size="17" fill="#122f45" font-weight="400">180°</text><text x="977" y="252" font-size="17" fill="#122f45" font-weight="400">140°</text><text x="485" y="294" font-size="17" fill="#122f45" font-weight="400">Left</text><text x="580" y="294" font-size="17" fill="#122f45" font-weight="400">0.68</text><text x="657" y="294" font-size="17" fill="#122f45" font-weight="400">−1.12</text><text x="738" y="294" font-size="17" fill="#122f45" font-weight="400">1.12</text><text x="812" y="294" font-size="17" fill="#122f45" font-weight="400">−40°</text><text x="891" y="294" font-size="17" fill="#122f45" font-weight="400">−95°</text><text x="977" y="294" font-size="17" fill="#122f45" font-weight="400">145°</text><text x="485" y="336" font-size="17" fill="#122f45" font-weight="400">Right</text><text x="580" y="336" font-size="17" fill="#122f45" font-weight="400">0.68</text><text x="657" y="336" font-size="17" fill="#122f45" font-weight="400">1.12</text><text x="738" y="336" font-size="17" fill="#122f45" font-weight="400">1.12</text><text x="812" y="336" font-size="17" fill="#122f45" font-weight="400">−40°</text><text x="891" y="336" font-size="17" fill="#122f45" font-weight="400">95°</text><text x="977" y="336" font-size="17" fill="#122f45" font-weight="400">145°</text><text x="484" y="404" font-size="22" fill="#2851a0" font-weight="700">Co-located in top view</text><text x="484" y="447" font-size="18" fill="#122f45" font-weight="400">64-channel LiDAR    ·    z = 1.85 m    ·    25 m range</text><text x="484" y="483" font-size="18" fill="#122f45" font-weight="400">GNSS and IMU    ·    z = 0 m</text><text x="484" y="538" font-size="16" fill="#122f45" font-weight="400">Arrows indicate optical axes, not field-of-view limits.</text><text x="484" y="568" font-size="16" fill="#122f45" font-weight="400">Overhead recording camera excluded.</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 888" width="1500" height="888" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif"><title>传感器安装布局</title>
+<rect x="0" y="0" width="1500" height="888" rx="0" fill="#0a1420" stroke="none"/>
+<rect x="32" y="28" width="9" height="32" rx="3" fill="#54e2bf" stroke="none"/>
+<text x="60" y="55" fill="#eff6fa" font-size="31" font-weight="700" text-anchor="start">传感器安装布局</text>
+<text x="1464" y="53" fill="#54e2bf" font-size="20" font-weight="700" text-anchor="end">CARLA-PARKING-STACK    /    MODEL 3</text>
+<rect x="30" y="89" width="604" height="760" rx="18" fill="#132535" stroke="none"/>
+<path d="M57 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M107 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M157 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M207 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M257 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M307 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M357 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M407 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M457 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M507 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M557 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M607 119V819" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 119H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 169H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 219H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 269H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 319H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 369H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 419H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 469H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 519H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 569H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 619H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 669H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 719H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 769H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<path d="M55 819H610" stroke="#2a4153" fill="none" stroke-width="1" />
+<text x="66" y="151" fill="#a4bccb" font-size="20" font-weight="500" text-anchor="start">+X  前</text>
+<text x="517" y="477" fill="#a4bccb" font-size="20" font-weight="500" text-anchor="start">+Y  右</text>
+<path d="M330 123V816 M63 478H501" stroke="#a4bccb" fill="none" stroke-width="1" stroke-dasharray="6 6"/>
+<path d="M330 433 L61 278V118H599V278Z" stroke="none" fill="#71bbff" stroke-width="0" opacity=".10"/>
+<path d="M330 433 L61 278 M330 433L599 278" stroke="#71bbff" fill="none" stroke-width="1" stroke-dasharray="6 8"/>
+<rect x="220" y="285" width="23" height="64" rx="6" fill="#080f19" stroke="none"/>
+<rect x="220" y="586" width="23" height="64" rx="6" fill="#080f19" stroke="none"/>
+<rect x="417" y="285" width="23" height="64" rx="6" fill="#080f19" stroke="none"/>
+<rect x="417" y="586" width="23" height="64" rx="6" fill="#080f19" stroke="none"/>
+<path d="M330 236 Q246 236 232 262 Q219 290 226 390 L226 665 Q227 706 256 710 Q330 720 404 710 Q433 706 434 665 L434 390 Q441 290 428 262 Q414 236 330 236Z" stroke="#aabfce" fill="#476175" stroke-width="3" />
+<path d="M253 372 Q330 348 407 372 L391 435 Q330 422 269 435Z" stroke="#a4bccb" fill="#0a1420" stroke-width="2" />
+<path d="M262 595 Q330 606 398 595L409 652Q330 679 251 652Z" stroke="#a4bccb" fill="#0a1420" stroke-width="2" />
+<rect x="241" y="438" width="20" height="151" rx="9" fill="#0a1420" stroke="none"/>
+<rect x="399" y="438" width="20" height="151" rx="9" fill="#0a1420" stroke="none"/>
+<rect x="249" y="261" width="42" height="10" rx="5" fill="#eff6fa" stroke="none"/>
+<rect x="369" y="261" width="42" height="10" rx="5" fill="#eff6fa" stroke="none"/>
+<rect x="247" y="678" width="48" height="9" rx="4" fill="#ff826e" stroke="none"/>
+<rect x="365" y="678" width="48" height="9" rx="4" fill="#ff826e" stroke="none"/>
+<rect x="273" y="450" width="114" height="136" rx="16" fill="#294153" stroke="none"/>
+<text x="330" y="548" fill="#eff6fa" font-size="17" font-weight="700" text-anchor="middle">MODEL 3</text>
+<path d="M225.0 280.0 l-22.91 -2.00" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="225.00" cy="280.00" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="189.0" y="286.0" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="end">F1</text>
+<path d="M252.0 253.0 l-13.19 -18.84" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="252.00" cy="253.00" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="252.0" y="221.0" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="middle">F2</text>
+<path d="M300.0 235.5 l-3.99 -22.65" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="300.00" cy="235.50" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="300.0" y="203.50000000000003" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="middle">F3</text>
+<path d="M360.0 235.5 l3.99 -22.65" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="360.00" cy="235.50" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="360.0" y="203.50000000000003" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="middle">F4</text>
+<path d="M408.0 253.0 l13.19 -18.84" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="408.00" cy="253.00" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="408.0" y="221.0" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="middle">F5</text>
+<path d="M435.0 280.0 l22.91 -2.00" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="435.00" cy="280.00" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="471.0" y="286.0" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="start">F6</text>
+<path d="M230.0 673.0 l-22.91 2.00" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="230.00" cy="673.00" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="194.0" y="679.0" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="end">R1</text>
+<path d="M252.0 695.0 l-13.19 18.84" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="252.00" cy="695.00" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="252.0" y="740.0" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="middle">R2</text>
+<path d="M300.0 715.5 l-3.99 22.65" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="300.00" cy="715.50" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="300.0" y="760.5" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="middle">R3</text>
+<path d="M360.0 715.5 l3.99 22.65" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="360.00" cy="715.50" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="360.0" y="760.5" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="middle">R4</text>
+<path d="M408.0 695.0 l13.19 18.84" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="408.00" cy="695.00" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="408.0" y="740.0" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="middle">R5</text>
+<path d="M430.0 673.0 l22.91 2.00" stroke="#ffbd63" fill="none" stroke-width="3" />
+<circle cx="430.00" cy="673.00" r="7" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="466.0" y="679.0" fill="#ffbd63" font-size="17" font-weight="700" text-anchor="start">R6</text>
+<path d="M330.0 229.0 l0.00 -42.00" stroke="#54e2bf" fill="none" stroke-width="3" />
+<circle cx="330.00" cy="229.00" r="10" fill="#54e2bf" stroke="#0a1420" stroke-width="2"/>
+<path d="M330.0 721.0 l0.00 42.00" stroke="#54e2bf" fill="none" stroke-width="3" />
+<circle cx="330.00" cy="721.00" r="10" fill="#54e2bf" stroke="#0a1420" stroke-width="2"/>
+<path d="M218.0 478.0 l-41.84 3.66" stroke="#54e2bf" fill="none" stroke-width="3" />
+<circle cx="218.00" cy="478.00" r="10" fill="#54e2bf" stroke="#0a1420" stroke-width="2"/>
+<path d="M442.0 478.0 l41.84 3.66" stroke="#54e2bf" fill="none" stroke-width="3" />
+<circle cx="442.00" cy="478.00" r="10" fill="#54e2bf" stroke="#0a1420" stroke-width="2"/>
+<text x="330" y="160" fill="#54e2bf" font-size="19" font-weight="700" text-anchor="middle">前视</text>
+<text x="330" y="815" fill="#54e2bf" font-size="19" font-weight="700" text-anchor="middle">后视</text>
+<text x="135" y="492" fill="#54e2bf" font-size="19" font-weight="700" text-anchor="middle">左视</text>
+<text x="519" y="517" fill="#54e2bf" font-size="19" font-weight="700" text-anchor="middle">右视</text>
+<path d="M330.0 433.0 l0.00 -53.00" stroke="#71bbff" fill="none" stroke-width="3" />
+<circle cx="330.00" cy="433.00" r="11" fill="#71bbff" stroke="#0a1420" stroke-width="2"/>
+<circle cx="330.00" cy="478.00" r="8" fill="#eff6fa" stroke="#0a1420" stroke-width="2"/>
+<text x="330" y="512" fill="#eff6fa" font-size="17" font-weight="700" text-anchor="middle">O</text>
+<rect x="654" y="89" width="814" height="297" rx="17" fill="#132535" stroke="none"/>
+<rect x="654" y="404" width="814" height="135" rx="17" fill="#132535" stroke="none"/>
+<rect x="654" y="557" width="814" height="137" rx="17" fill="#132535" stroke="none"/>
+<rect x="654" y="712" width="814" height="137" rx="17" fill="#132535" stroke="none"/>
+<circle cx="689.00" cy="124.00" r="8" fill="#54e2bf" stroke="#0a1420" stroke-width="2"/>
+<text x="711" y="132" fill="#54e2bf" font-size="24" font-weight="700" text-anchor="start">四路针孔相机    /    RGB</text>
+<text x="693" y="180" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="start">相机</text>
+<text x="693" y="226" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="start">前视</text>
+<text x="693" y="269" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="start">后视</text>
+<text x="693" y="312" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="start">左视</text>
+<text x="693" y="355" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="start">右视</text>
+<text x="805" y="180" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="middle">X (m)</text>
+<text x="805" y="226" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">2.49</text>
+<text x="805" y="269" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">-2.43</text>
+<text x="805" y="312" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">0.00</text>
+<text x="805" y="355" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">0.00</text>
+<text x="919" y="180" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="middle">Y (m)</text>
+<text x="919" y="226" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">0.00</text>
+<text x="919" y="269" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">0.00</text>
+<text x="919" y="312" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">-1.12</text>
+<text x="919" y="355" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">1.12</text>
+<text x="1032" y="180" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="middle">Z (m)</text>
+<text x="1032" y="226" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">0.75</text>
+<text x="1032" y="269" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">0.90</text>
+<text x="1032" y="312" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">1.12</text>
+<text x="1032" y="355" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">1.12</text>
+<text x="1158" y="180" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="middle">俯仰</text>
+<text x="1158" y="226" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">-32°</text>
+<text x="1158" y="269" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">-32°</text>
+<text x="1158" y="312" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">-40°</text>
+<text x="1158" y="355" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">-40°</text>
+<text x="1283" y="180" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="middle">偏航</text>
+<text x="1283" y="226" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">0°</text>
+<text x="1283" y="269" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">180°</text>
+<text x="1283" y="312" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">-95°</text>
+<text x="1283" y="355" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">95°</text>
+<text x="1402" y="180" fill="#a4bccb" font-size="18" font-weight="500" text-anchor="middle">HFOV</text>
+<text x="1402" y="226" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">140°</text>
+<text x="1402" y="269" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">140°</text>
+<text x="1402" y="312" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">145°</text>
+<text x="1402" y="355" fill="#eff6fa" font-size="20" font-weight="500" text-anchor="middle">145°</text>
+<circle cx="689.00" cy="439.00" r="8" fill="#71bbff" stroke="#0a1420" stroke-width="2"/>
+<text x="711" y="447" fill="#71bbff" font-size="24" font-weight="700" text-anchor="start">前向主激光雷达    /    LiDAR</text>
+<text x="685" y="485" fill="#eff6fa" font-size="21" font-weight="500" text-anchor="start">128 线    ·    水平 120°    ·    垂直 −15° 至 +10°    ·    量程 100 m</text>
+<text x="685" y="519" fill="#a4bccb" font-size="19" font-weight="500" text-anchor="start">安装位置 (0.45, 0, 1.58) m     /     发布频率 10 Hz</text>
+<circle cx="689.00" cy="591.00" r="8" fill="#ffbd63" stroke="#0a1420" stroke-width="2"/>
+<text x="711" y="599" fill="#ffbd63" font-size="24" font-weight="700" text-anchor="start">12 个模拟超声波探头    /    USS</text>
+<text x="685" y="639" fill="#eff6fa" font-size="21" font-weight="500" text-anchor="start">前 6  +  后 6    ·    水平 120°    ·    垂直 60°    ·    0.15–5 m</text>
+<text x="685" y="673" fill="#a4bccb" font-size="19" font-weight="500" text-anchor="start">安装高度 0.50–0.53 m     /     短线表示探头朝向</text>
+<circle cx="689.00" cy="747.00" r="8" fill="#eff6fa" stroke="#0a1420" stroke-width="2"/>
+<text x="711" y="755" fill="#eff6fa" font-size="24" font-weight="700" text-anchor="start">车体坐标原点    /    GNSS + IMU</text>
+<text x="685" y="796" fill="#eff6fa" font-size="21" font-weight="500" text-anchor="start">X 向前，Y 向右，Z 向上。点位按配置绘制，车身为示意。</text>
+<text x="685" y="828" fill="#a4bccb" font-size="19" font-weight="500" text-anchor="start">扇面仅示主雷达水平视角，不表示实际可观测区域。</text>
+</svg>

@@ -1,5 +1,7 @@
 # CARLA-Parking-Stack V1.0 项目总结
 
+[文档中心](README.md) · [判定标准](acceptance.md) · [独立复现](quickstart.md#复现八个代表场景)
+
 **功能验收通过。** 候选提交 `38f817e` 在 Town05_Opt 完成 8 个独立会话，6 次按要求泊入、1 次拒绝占用位、1 次按要求接管。全部零碰撞、最终停稳，未补跑。离线逐项复算与现场报告一致。结果适用于本次学习项目的[验收范围](acceptance.md)。
 
 ## 正式运行结果
@@ -35,8 +37,8 @@
 ## 复核与结项边界
 
 - Windows、Python 3.10.21、CARLA 0.9.16、Model 3、步长 0.05 s。验收前 174 项测试含本地回放通过。被测源码和配置摘要与候选一致。
-- 本地 `results/acceptance/` 保存运行脚本、manifest.json、按编号组织的原始会话和 report 目录。查看 index.html、runs.csv 或 report.json。用[复核命令](acceptance.md#6-工程入口与复核流程)可从原始记录重新评分。开发实验独立保存，不计入八次。
+- 冻结批次的原始会话由作者本地保存。下载后运行 `carla-parking evaluate` 生成自己的报告，详见[复现步骤](quickstart.md#复现八个代表场景)。
 - 左右按驾驶员朝向定义。B03 和 P06 在同一排，A09、A10 在开发阶段因证据不足未能起步。标注容差说明约 10 cm，测得余量仅相对于仿真参考框。驾驶员输入由脚本触发，未进行真人界面走查。
-- 每项仅一次，不能估计统计成功率。未覆盖其他车型、跨地图泛化、平行及斜列泊车、AVP 或实车安全认证。Linux 与 ROS 2 迁移、低速轮速研究留作后续独立课题。
+- 每项仅一次，不能估计统计成功率。未覆盖其他车型、跨地图泛化、平行及斜列泊车、AVP 或实车安全认证。本项目收束于 Windows 上的 V1.0，Linux 上的研究属于独立项目。
 
-继续阅读 [调用链](runtime.md) · [融合建图](fusion.md) · [定位](localization.md) · [规划与控制](tracking.md) · [驾驶员交互](driver.md)。
+继续阅读 [实测图解](showcase.md) · [调用链](runtime.md) · [融合建图](fusion.md) · [定位](localization.md) · [规划与控制](tracking.md) · [驾驶员交互](driver.md)。

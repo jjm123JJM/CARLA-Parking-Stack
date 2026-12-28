@@ -4,7 +4,7 @@ from pathlib import Path
 from copy import deepcopy
 import numpy as np
 
-ROOT = Path.cwd() / "scenarios"
+from apa.resources import SCENARIOS
 
 
 def check_name(name):
@@ -16,7 +16,7 @@ def check_name(name):
 
 def record(group, name):
     check_name(name)
-    return json.loads((ROOT / group / (name + ".json")).read_text(encoding="utf8"))
+    return json.loads((SCENARIOS / group / (name + ".json")).read_text(encoding="utf8"))
 
 
 def exact(d, fields):

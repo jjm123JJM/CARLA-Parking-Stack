@@ -1,5 +1,11 @@
 # 局部 APA 多传感器建图与规划
 
+[文档中心](README.md) · [环视检测](perception.md) · [在线地图](../apa/mapping/live.py) · [规划约束](aisle.md)
+
+![C01 占用与风险](assets/occupancy_grid.png)
+
+左图表达空间状态，右图表达规划需要考虑的风险。推断通行区域仍保留风险代价。
+
 ## 主线数据流
 
 默认 production 使用四路环视、前向雷达、12 颗超声波。传感器参数与到达时序见[传感器说明](sensors.md)。模型针对平坦、带标线、低速且周围停放车辆相对静止的垂直泊车。驾驶员停车时建立 20 m × 20 m 的局部地图，分辨率 5 cm。[融合参数](../config/fusion.json)随实验保存到 inputs.json。

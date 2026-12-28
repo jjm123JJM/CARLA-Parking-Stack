@@ -3,7 +3,7 @@ import argparse
 from apa.scenarios.catalog import check_name
 from apa.storage import ROOT, write_json
 from apa.runtime.keyframes import provenance
-from apa.scenarios.acceptance import CASES, schedule
+from apa.scenarios.acceptance import CASES, REPRESENTATIVE, schedule
 from apa.diagnostics.acceptance import capture, prepare
 from apa.evaluation.benchmark import load
 from apa.evaluation.acceptance import assess
@@ -52,7 +52,7 @@ def evaluate(root, manifest, prior=()):
             ):
                 raise ValueError(entry.get("error") or "版本或会话不一致")
             sessions.add(entry["session"])
-            if manifest["formal"] and (
+            if (manifest["formal"] or manifest.get("profile") == "representative") and (
                 not all(entry[x].startswith("0.9.16") for x in ("client", "server"))
                 or "final_collisions" not in entry
             ):
@@ -78,7 +78,7 @@ def evaluate(root, manifest, prior=()):
     return rows
 
 
-def run(root, ids, rounds, formal, action, retry=None, reason=None):
+def run(root, ids, rounds, formal, action, retry=None, reason=None, *, reproduce=False):
     source = provenance()
     if formal and (
         source["dirty"] is not False
@@ -88,6 +88,10 @@ def run(root, ids, rounds, formal, action, retry=None, reason=None):
     ):
         raise ValueError("正式批次需要干净提交、全部条件和三轮")
     plan = dict(formal=formal, source=source, schedule=schedule(ids, rounds))
+    if reproduce:
+        if formal or tuple(ids) != REPRESENTATIVE or rounds != 1 or retry:
+            raise ValueError("八场景复现只允许独立单轮")
+        plan["profile"] = "representative"
     path = root / "manifest.json"
     if action == "start":
         root.mkdir(parents=True, exist_ok=False)
@@ -95,12 +99,12 @@ def run(root, ids, rounds, formal, action, retry=None, reason=None):
     else:
         saved = load(path)
         # 开发数据允许用新评分器离线复核，原采集身份保持不变。
-        if action == "rescore" and not formal:
+        if action == "rescore" and not formal and not reproduce:
             plan["source"] = saved["source"]
         if {k: v for k, v in saved.items() if k != "retries"} != plan:
             raise ValueError("批次条件、轮次或运行版本有变化，禁止混合")
         plan = saved
-        if action == "rescore" and not formal:
+        if action == "rescore" and not formal and not reproduce:
             plan = dict(plan, scorer=source)
     rows = evaluate(root, plan)
     if retry:
@@ -175,6 +179,31 @@ def dangerous(row):
         )
         or row.get("score", {}).get("safety") == "UNCONFIRMED"
     )
+
+
+def representative(action, name):
+    """复用原评分器和停止条件，用户复现绝不写入正式目录。"""
+    check_name(name)
+    ids = list(REPRESENTATIVE)
+    root = ROOT / "results/reproduction" / name
+    for key in ids:
+        prepare(key)
+    if action == "list":
+        for key in ids:
+            print(key, CASES[key])
+        return
+    if action == "start" and root.exists():
+        raise ValueError("复现目录已存在，请使用 --name 新名称或 evaluate resume")
+    if action != "start" and not (root / "manifest.json").is_file():
+        raise ValueError("找不到指定复现批次，请先运行 evaluate")
+    if action != "rescore":
+        from apa.apps.check import server_status
+
+        server_status()
+    result = run(root, ids, 1, False, action, reproduce=True)
+    print(result["totals"], root / "report/index.html")
+    if result["totals"]["pending"] or result["totals"]["failed"]:
+        raise SystemExit(1)
 
 
 def main(argv=None):

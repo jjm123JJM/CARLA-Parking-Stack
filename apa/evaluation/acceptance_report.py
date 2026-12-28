@@ -93,7 +93,14 @@ def publish(root, manifest, rows):
     )
     t = data["totals"]
     title = "正式在线矩阵" if manifest["formal"] else "开发验证 · 不计正式验收"
+    if manifest.get("profile") == "representative":
+        title = "V1.0 八场景复现 · 独立运行"
     heading = f"{title}　计划 {t['planned']}　符合 {t['passed']}　不符合 {t['failed']}　未完成 {t['pending']}"
+    note = (
+        "本次使用脚本输入复现八个代表场景，不计入原正式验收。"
+        if manifest.get("profile") == "representative"
+        else "任务状态沿用原评分。符合性按预设行为单独判断。完整交付还需离线复核及可见界面走查。"
+    )
     with experiment(root / "report") as out:
         write_json(out / "report.json", dict(**data, runs=rows, manifest=manifest))
         records = data["details"]
@@ -104,7 +111,7 @@ def publish(root, manifest, rows):
         html = [
             '<!doctype html><meta charset="utf-8"><title>APA</title><style>body{font:15px system-ui;padding:24px;color:#163247}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left}th{background:#e7f2fa}a{color:#126390}</style>',
             f"<h2>{heading}</h2>",
-            "<p>任务状态沿用原评分。符合性按预设行为单独判断。完整交付还需离线复核及可见界面走查。</p>",
+            f"<p>{note}</p>",
         ]
         for table in ([dict(group=g, **v) for g, v in data["groups"].items()], records):
             html.append(

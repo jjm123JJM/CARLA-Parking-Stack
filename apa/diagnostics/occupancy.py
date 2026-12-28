@@ -1,6 +1,7 @@
 """四路相机与激光雷达同步采集，支持独立离线回放。"""
 import json, argparse
 from apa.diagnostics.capture import capture
+from apa.resources import CONFIG
 from apa.storage import ROOT, experiment, read
 
 
@@ -10,7 +11,7 @@ def main(argv=None):
     p.add_argument("--capture-only", action="store_true")
     args = p.parse_args(argv)
     run = ROOT / "results/occupancy_input"
-    params = json.loads(read(ROOT / "config/occupancy.json"))
+    params = json.loads(read(CONFIG / "occupancy.json"))
     if args.capture or args.capture_only:
         capture(run, params["lidar"])
     if args.capture_only:

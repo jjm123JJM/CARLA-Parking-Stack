@@ -1,18 +1,18 @@
 # 架构与模块替换
 
-[多传感器建图、遮挡与风险规划](fusion.md) · [当前传感器和时序](sensors.md)已切换为 production。
+[文档中心](README.md) · [在线调用顺序](runtime.md) · [模块验证](../CONTRIBUTING.md)
 
-[静止启动与近场观测](nearfield.md)
+![主链路、控制权和独立评分](assets/architecture.svg)
 
-
-[按运行顺序阅读在线主程序](runtime.md) · [变更与验证指南](../CONTRIBUTING.md)
+从主链路和数据约定开始。下半篇保留独立诊断和算法对照，理解在线执行时不必逐项运行。
 
 ## 当前主链路
 
 所有在线任务共用[受限通道规划器](aisle.md)。layout 只展开布景、选位和事后评价。零行驶距离的启动与历史观测走同一感知与规划接口，见[启动与建图](activation.md)。
 
 ```text
-apps.online / apps.benchmark
+apps.cli → apps.online（单例） / apps.acceptance（八项复现）
+apps.benchmark（开发批测）与上述入口共享运行层
     └─ runtime.runner → adapters.session → runtime.mission
          ├─ odometry / localization ← 轮速、转角、IMU 和投影后的 GNSS
          ├─ runtime.observations → perception + mapping
@@ -109,7 +109,7 @@ python -m apa.evaluation.surround results/recorded
 
 [geometry.py](../apa/geometry.py) 的 rear_axle_xy 在平行的 Actor 与后轴平面坐标系间转换同一批点。以世界轮心位置从厘米转为米，再用同时刻车辆逆变换计算前后轮心，两个不同车辆朝向下得到前轴约 +1.61824 m、后轴约 −1.386405 m，轴距约 3.004645 m。数据仅对应本次 CARLA 蓝图。后轴原点的世界位置需要把局部偏移旋转到世界系后再平移。更换车型要重新测量。
 
-后续环境建模应保持未知、空闲、占用三种状态，单帧投影覆盖不能代替可行驶判定。规划前需验证连续运动中的时延、地面姿态、车位跨帧一致性，再测转角限制和低速运动模型。控制接入前测试换挡停车约束及传感器中断后的安全停车。相机缺路仍拒绝输入，离线地图跟踪实验另有超时和制动逻辑。
+环境建模区分未知、空闲、占用三种状态，单帧投影覆盖不能代替可行驶判定。规划前需验证连续运动中的时延、地面姿态、车位跨帧一致性，再测转角限制和低速运动模型。控制接入前测试换挡停车约束及传感器中断后的安全停车。相机缺路仍拒绝输入，离线地图跟踪实验另有超时和制动逻辑。
 
 ## 更换融合算法
 
@@ -130,7 +130,7 @@ for name in ("ipm", "nearest"):
     print(name, version, sample.frame, view.valid.mean())
 ```
 
-## 发布与验收
+## 环视诊断的文件写入与检查
 
 1. 先在同盘临时目录计算，成功后以目录为单位切换。artifacts.json 记录产物和标识，未登记的个人文件保留，发生同名冲突时拒绝覆盖。发布异常会尝试恢复原目录。不要并发写同一实验。异常回滚不保证断电恢复。
 2. 重新发布使旧评价失效。fusion_report.json 记录结果 ID、算法版本、网格、配置及地面来源。评估核对清单 ID，按记录的算法重新生成图像和掩码，逐像素比较。评估报告携带相同 ID。独立验证检查各路与融合图信号、车外投影覆盖、清理结果。仿真 IPM 内部另查安装矩阵。
@@ -150,7 +150,7 @@ for name in ("ipm", "nearest"):
 
 ### 工程验收
 
-[集成测试](../tests/test_integration.py) 覆盖独立候选实现、错误版本、全黑输入、时间跳变及发布中断。[网格与标线测试](../tests/test_review.py) 覆盖非方形网格、标线错位、越界和旧产物。运行命令见 [README](../README.md)。
+[集成测试](../tests/test_integration.py) 覆盖独立候选实现、错误版本、全黑输入、时间跳变及发布中断。[网格与标线测试](../tests/test_review.py) 覆盖非方形网格、标线错位、越界和旧产物。运行命令见[离线测试](quickstart.md#离线测试)。
 
 在线验证包含单路采集、道路四路采集、Town05 两次同配置采集、局部地面加 nearest 的 200×200 对照和主动中断后的状态恢复。默认融合在两组道路回放上与原始融合图逐字节一致。Town05 临时副本四路全黑时，通用信号与标线检查均失败，无白像素的距离为空。
 
@@ -160,16 +160,18 @@ for name in ("ipm", "nearest"):
 
 | 项目与源码目录 | 接口、依赖和配置方式 | APA 取舍 |
 | --- | --- | --- |
-| Autoware · [repositories 清单](https://github.com/autowarefoundation/autoware/blob/930efdb886b7d9b4a055b0e390503b065ae08787/repositories/autoware.repos#L35) · control/autoware_simple_pure_pursuit | [控制计算](https://github.com/autowarefoundation/autoware_core/blob/483b0cab9a124193fd75a3b1c51799cd5480b50e/control/autoware_simple_pure_pursuit/src/simple_pure_pursuit.hpp#L59)接收里程计与轨迹，输出控制消息。[节点](https://github.com/autowarefoundation/autoware_core/blob/483b0cab9a124193fd75a3b1c51799cd5480b50e/control/autoware_simple_pure_pursuit/src/simple_pure_pursuit_node.cpp#L38)把车辆参数和 [YAML](https://github.com/autowarefoundation/autoware_core/blob/483b0cab9a124193fd75a3b1c51799cd5480b50e/control/autoware_simple_pure_pursuit/config/simple_pure_pursuit.param.yaml) 配置组装成参数结构，[package.xml](https://github.com/autowarefoundation/autoware_core/blob/483b0cab9a124193fd75a3b1c51799cd5480b50e/control/autoware_simple_pure_pursuit/package.xml#L15) 声明消息包依赖。 | 保留入口与计算分离。未来控制器接收显式车辆参数，当前无需 ROS 2 多包部署。 |
+| Autoware · [repositories 清单](https://github.com/autowarefoundation/autoware/blob/930efdb886b7d9b4a055b0e390503b065ae08787/repositories/autoware.repos#L35) · control/autoware_simple_pure_pursuit | [控制计算](https://github.com/autowarefoundation/autoware_core/blob/483b0cab9a124193fd75a3b1c51799cd5480b50e/control/autoware_simple_pure_pursuit/src/simple_pure_pursuit.hpp#L59)接收里程计与轨迹，输出控制消息。[节点](https://github.com/autowarefoundation/autoware_core/blob/483b0cab9a124193fd75a3b1c51799cd5480b50e/control/autoware_simple_pure_pursuit/src/simple_pure_pursuit_node.cpp#L38)把车辆参数和 [YAML](https://github.com/autowarefoundation/autoware_core/blob/483b0cab9a124193fd75a3b1c51799cd5480b50e/control/autoware_simple_pure_pursuit/config/simple_pure_pursuit.param.yaml) 配置组装成参数结构，[package.xml](https://github.com/autowarefoundation/autoware_core/blob/483b0cab9a124193fd75a3b1c51799cd5480b50e/control/autoware_simple_pure_pursuit/package.xml#L15) 声明消息包依赖。 | 保留入口与计算分离。控制与车辆适配分开，无需 ROS 2 多包部署。 |
 | Apollo · modules/planning | [DAG](https://github.com/ApolloAuto/apollo/blob/706a47a971c1a8d6f671fe86c0bb58c4a35d014e/modules/planning/planning_component/dag/planning.dag#L3)连接组件、通道和配置。[组件](https://github.com/ApolloAuto/apollo/blob/706a47a971c1a8d6f671fe86c0bb58c4a35d014e/modules/planning/planning_component/planning_component.cc#L226)调用 RunOnce。[Task](https://github.com/ApolloAuto/apollo/blob/706a47a971c1a8d6f671fe86c0bb58c4a35d014e/modules/planning/planning_interface_base/task_base/task.h#L37)定义 Init、Execute，[场景流水线](https://github.com/ApolloAuto/apollo/blob/706a47a971c1a8d6f671fe86c0bb58c4a35d014e/modules/planning/scenarios/lane_follow/conf/pipeline.pb.txt#L2)用名称和类型组织阶段内任务。 | 区分场景运行顺序与算法实现。当前用显式函数组合，暂不需要动态库或 DAG 引擎。 |
 | CARLA · LibCarla 与 PythonAPI/examples | [Sensor](https://github.com/carla-simulator/carla/blob/294096eb1c38eabf246e4f3a9cdab704e33a7f4c/LibCarla/source/carla/client/Sensor.h#L20)负责监听与停止，[序列化映射](https://github.com/carla-simulator/carla/blob/294096eb1c38eabf246e4f3a9cdab704e33a7f4c/LibCarla/source/carla/sensor/SensorRegistry.h#L68)关联传感器与数据编码。[同步示例](https://github.com/carla-simulator/carla/blob/294096eb1c38eabf246e4f3a9cdab704e33a7f4c/PythonAPI/examples/synchronous_mode.py#L44)将 FPS 转为固定步长，队列按世界帧配对。 | 保留同帧检查。由单一会话管理时钟和资源，数据适配器只输出观测。 |
 | MMDetection3D · mmdet3d 与 configs | [检测器](https://github.com/open-mmlab/mmdetection3d/blob/fe25f7a51d36e3702f961e198894580d83c4387b/mmdet3d/models/detectors/base.py#L74)区分训练、预测与张量输出。[注册表](https://github.com/open-mmlab/mmdetection3d/blob/fe25f7a51d36e3702f961e198894580d83c4387b/mmdet3d/registry.py#L71)依赖 MMEngine。[实验配置](https://github.com/open-mmlab/mmdetection3d/blob/fe25f7a51d36e3702f961e198894580d83c4387b/configs/second/second_hv_secfpn_8xb6-80e_kitti-3d-3class.py#L1)组合模型、数据、调度、运行环境，[模型配置](https://github.com/open-mmlab/mmdetection3d/blob/fe25f7a51d36e3702f961e198894580d83c4387b/configs/_base_/models/second_hv_secfpn_kitti.py#L4)按类型装配组件。 | 现阶段使用明确名称到构造函数的映射和参数校验。多算法复用相同数据配置，暂不引入框架依赖。 |
 | nuPlan · nuplan/planning/simulation 与 script | [AbstractPlanner](https://github.com/motional/nuplan-devkit/blob/e9241677997dd86bfc0bcd44817ab04fe631405b/nuplan/planning/simulation/planner/abstract_planner.py#L31)区分初始化、历史观测、轨迹输出和报告。[构造器](https://github.com/motional/nuplan-devkit/blob/e9241677997dd86bfc0bcd44817ab04fe631405b/nuplan/planning/script/builders/planner_builder.py#L36)使用 Hydra 按 [YAML](https://github.com/motional/nuplan-devkit/blob/e9241677997dd86bfc0bcd44817ab04fe631405b/nuplan/planning/script/config/simulation/planner/simple_planner.yaml#L2) 注入依赖。 | 规划器接入时分开静态车辆参数、每帧输入与运行指标；避免把仿真世界交给算法。 |
 | NAVSIM · navsim/agents 与 planning/script | [AbstractAgent](https://github.com/autonomousvision/navsim/blob/0a380a9063d7162ec93d0f51e9990ebac585f720/navsim/agents/abstract_agent.py#L31)声明传感器需求。[配置](https://github.com/autonomousvision/navsim/blob/0a380a9063d7162ec93d0f51e9990ebac585f720/navsim/planning/script/config/common/agent/constant_velocity_agent.yaml#L4)复用 nuPlan 轨迹采样。[评分入口](https://github.com/autonomousvision/navsim/blob/0a380a9063d7162ec93d0f51e9990ebac585f720/navsim/planning/script/run_pdm_score.py#L52)分别实例化 Agent、仿真器和评分器，并显式区分是否需要完整场景。 | 评估器与候选算法独立装配，声明可用输入权限。优先修正当前评估写死 IPM 的问题。 |
 | BEVFormer · projects/configs 与 mmdet3d_plugin | [基础配置](https://github.com/fundamentalvision/BEVFormer/blob/66b65f3a1f58caf0507cb2a971b9c0e7f842376c/projects/configs/bevformer/bevformer_base.py#L6)选择插件、队列长度和视频模式。[检测器](https://github.com/fundamentalvision/BEVFormer/blob/66b65f3a1f58caf0507cb2a971b9c0e7f842376c/projects/mmdet3d_plugin/bevformer/detectors/bevformer.py#L20)注册至检测框架，[跨场景逻辑](https://github.com/fundamentalvision/BEVFormer/blob/66b65f3a1f58caf0507cb2a971b9c0e7f842376c/projects/mmdet3d_plugin/bevformer/detectors/bevformer.py#L243)根据场景标识清除上一帧 BEV。 | 后续引入时序特征时定义 reset 和会话边界。特征张量与 BGR 预览应分开建模。 |
-| UniAD · projects/configs/stage2_e2e 与 uniad/detectors | [阶段配置](https://github.com/OpenDriveLab/UniAD/blob/609ee083ea51c3521c323f1279dfc4cee0e60467/projects/configs/stage2_e2e/base_e2e.py#L74)组织任务头。[模型构造](https://github.com/OpenDriveLab/UniAD/blob/609ee083ea51c3521c323f1279dfc4cee0e60467/projects/mmdet3d_plugin/uniad/detectors/uniad_e2e.py#L17)继承 [跟踪模块](https://github.com/OpenDriveLab/UniAD/blob/609ee083ea51c3521c323f1279dfc4cee0e60467/projects/mmdet3d_plugin/uniad/detectors/uniad_track.py#L24) 并构造多个任务头。[推理](https://github.com/OpenDriveLab/UniAD/blob/609ee083ea51c3521c323f1279dfc4cee0e60467/projects/mmdet3d_plugin/uniad/detectors/uniad_e2e.py#L326)将 BEV、运动、占用与指令共同送入规划。 | 保留传统可解释链路。未来端到端实现可替换整段链路，按统一轨迹和场景指标比较，避免强制所有模型都输出彩色 BEV。 |
+| UniAD · projects/configs/stage2_e2e 与 uniad/detectors | [阶段配置](https://github.com/OpenDriveLab/UniAD/blob/609ee083ea51c3521c323f1279dfc4cee0e60467/projects/configs/stage2_e2e/base_e2e.py#L74)组织任务头。[模型构造](https://github.com/OpenDriveLab/UniAD/blob/609ee083ea51c3521c323f1279dfc4cee0e60467/projects/mmdet3d_plugin/uniad/detectors/uniad_e2e.py#L17)继承 [跟踪模块](https://github.com/OpenDriveLab/UniAD/blob/609ee083ea51c3521c323f1279dfc4cee0e60467/projects/mmdet3d_plugin/uniad/detectors/uniad_track.py#L24) 并构造多个任务头。[推理](https://github.com/OpenDriveLab/UniAD/blob/609ee083ea51c3521c323f1279dfc4cee0e60467/projects/mmdet3d_plugin/uniad/detectors/uniad_e2e.py#L326)将 BEV、运动、占用与指令共同送入规划。 | 保留传统可解释链路。对照端到端架构时以轨迹和场景指标为共同评价依据。 |
 
 ## 低速行驶序列
+
+从本节到静态地图跟踪，按独立实验介绍数据流。在线任务的参数与结束条件以[运行链路](runtime.md)为准。
 
 apa.diagnostics.drive 统一调度。adapters.drive 使用仿真状态控制起步和制动，按帧号配对快照与相机回调，按仿真时间每 50 ms 记录一组。evaluation.drive 从序列组装 Frame，融合只使用图像、标定、时间和车体局部地面。两条独立 Stream 分别处理正常标定与四路共同增加俯仰角的标定。
 

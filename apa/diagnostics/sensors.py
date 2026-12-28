@@ -2,6 +2,7 @@
 import argparse, json
 from collections import Counter
 import numpy as np
+from apa.resources import CONFIG
 from apa.storage import ROOT, experiment, read, write_json
 from apa.ultrasonic import Array
 
@@ -102,7 +103,7 @@ def main(args=None):
         runs.extend(audit(path) for path in files)
     if runs:
         print("重放场景数", len(runs), "已交付消息数", sum(r["received"] for r in runs))
-    p = json.loads(read(ROOT / "config/ultrasonic.json"))
+    p = json.loads(read(CONFIG / "ultrasonic.json"))
     model = Array(p, 0.05)
     rows = []
     for kind, d in [

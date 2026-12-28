@@ -1,6 +1,7 @@
 """直行采集共用入口，激光雷达按任务选配。"""
 import json
-from apa.storage import ROOT, experiment, read
+from apa.resources import CONFIG
+from apa.storage import experiment, read
 from apa.configuration import settings, check_native
 
 
@@ -9,10 +10,10 @@ def capture(run, lidar=None):
     from apa.adapters.session import session
     from apa.adapters.environment import environment_manifest
 
-    cfg = settings(ROOT / "config/body.json")
+    cfg = settings(CONFIG / "body.json")
     check_native(cfg["rig"])
-    scene = json.loads(read(ROOT / "config/town05_parking.json"))
-    drive = json.loads(read(ROOT / "config/drive.json"))
+    scene = json.loads(read(CONFIG / "town05_parking.json"))
+    drive = json.loads(read(CONFIG / "drive.json"))
     if (
         cfg["fusion"]["ground"] != "local"
         or scene["map"] != "Town05_Opt"

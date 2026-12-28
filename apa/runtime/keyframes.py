@@ -74,38 +74,58 @@ class Keyframes:
         self.phase, self.last = r["phase"], img.frame
 
 
-def provenance():
+def source_digest():
+    """按逻辑路径排序，忽略 Windows 换行差异与安装目录名。"""
     import hashlib
+    from apa.resources import PACKAGE, CONFIG, SCENARIOS
+
+    digest = hashlib.sha256()
+    for name, root, pattern in (
+        ("apa", PACKAGE, "*.py"),
+        ("config", CONFIG, "*.json"),
+        ("scenarios", SCENARIOS, "*.json"),
+    ):
+        for path in sorted(
+            root.rglob(pattern), key=lambda p: p.relative_to(root).as_posix()
+        ):
+            data = path.read_bytes().replace(b"\r\n", b"\n")
+            digest.update(f"{name}/{path.relative_to(root).as_posix()}\0".encode())
+            digest.update(len(data).to_bytes(8, "big"))
+            digest.update(data)
+    return digest.hexdigest()
+
+
+def provenance():
     import platform
     import subprocess
     from importlib.metadata import version
-    from pathlib import Path
+    from apa import __version__
+    from apa.resources import SOURCE, BUNDLED
 
-    try:
-        head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-        dirty = bool(
-            subprocess.check_output(
-                ["git", "status", "--porcelain", "--", "apa", "config", "scenarios"],
-                text=True,
-            ).strip()
-        )
-    except (OSError, subprocess.CalledProcessError):
-        dirty = None
-        head = None
-    # 记录实际代码摘要，不能仅靠 HEAD 标识尚未提交的采集修改。
-    digest = hashlib.sha256()
-    for d, kind in [("apa", "*.py"), ("config", "*.json"), ("scenarios", "*.json")]:
-        for path in sorted(Path(d).rglob(kind)):
-            digest.update(path.as_posix().encode())
-            digest.update(path.read_bytes())
+    def git(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=SOURCE, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+
+    head = dirty = None
+    # ZIP 或 wheel 不应借用调用者所在仓库的 Git 身份。
+    if not BUNDLED and (SOURCE / ".git").exists():
+        try:
+            head = git("rev-parse", "HEAD")
+            dirty = bool(
+                git("status", "--porcelain", "--", "apa", "config", "scenarios")
+            )
+        except (OSError, subprocess.CalledProcessError):
+            head = dirty = None
     return dict(
         head=head,
         dirty=dirty,
-        source_sha256=digest.hexdigest(),
+        version=__version__,
+        source_sha256=source_digest(),
         python=platform.python_version(),
         platform=platform.platform(),
         packages={p: version(p) for p in ("numpy", "opencv-python", "scipy", "rsplan")},
-        schema=1,
+        schema=2,
         search_stride=10,
         other_stride=40,
         random_seed=None,

@@ -1,17 +1,17 @@
 # 从一条命令读懂在线自动泊车
 
-[驾驶员交互、控制权移交和停车评价](driver.md)
+[文档中心](README.md) · [架构与接口](architecture.md) · [运行指南](quickstart.md)
 
-[多传感器建图、遮挡与风险规划](fusion.md) · [当前传感器和时序](sensors.md)已切换为 production。
+[统一命令行](../apa/apps/cli.py)选择任务，再交给[在线入口](../apa/apps/online.py)。下面以 `carla-parking run` 的默认 native/crossing 为主线。各入口共享闭环，差异在于起始观测和驾驶员指令。
 
-[驾驶员停车后选位、地图观测覆盖和可行域实验](activation.md)
+| 入口 | 输入 | 如何读下文 |
+|---|---|---|
+| `demo` | nearfield/stationary | 静止采样，跳过通道行驶 |
+| `interactive` | driver/choice，用户确认 | 选位时进入[驾驶员状态机](driver.md) |
+| `run` | 默认 native/crossing | 阅读完整直行搜位过程 |
+| `run --suite obstruction --case crossing` | 首页 C01 | 结合[实测图解](showcase.md)阅读等待与重规划 |
 
-
-定位输入与保护逻辑见[局部定位](localization.md)，模块关系见[主链路](architecture.md)。
-
-本文主线为 native。受限通道的目标锁定、多次换挡和评测见[独立说明](aisle.md)。
-
-在项目根目录执行 `python -m apa.apps.online` 会实际连接仿真器。下文沿当前 native / crossing / robust 的调用顺序阅读，参数来自当前仓库。建议先打开 [Mission.run](../apa/runtime/mission.py)，再按章节进入各模块。[架构说明](architecture.md)介绍可替换接口，[验证指南](../CONTRIBUTING.md)说明怎样判断修改是否有效。
+先打开 [Mission.run](../apa/runtime/mission.py)，再按章节进入各模块。每帧观测的采样时刻和到达时刻见[传感器时序](sensors.md)。
 
 ```mermaid
 flowchart TD
@@ -111,4 +111,4 @@ flowchart TD
 | 为什么停车或改变路径 | summary.json 的事件帧 → telemetry.json 的控制与速度 → plans.json 的两次路径 |
 | 为什么停好仍失败 | score.json 的 reason、参考匹配和余量 → cleanup.json、weather_cleanup.json |
 
-单次入口先发布结果，非 PASS 返回非零状态。批量则按场景期望统计，必须看 scores.json 中的分母、错误与失败。当前范围是平坦直行通道的垂直泊入，使用地图投影、理想化定位和固定标定。尚不能据此推断实车定位、坡道、任意多次揉库或实时运行表现。
+单次入口先发布结果，非 PASS 返回非零状态。普通 benchmark 批量按场景期望统计，必须看 scores.json 中的分母、错误与失败。当前范围是平坦直行通道的垂直泊入，使用地图投影、局部里程计与 GNSS 融合和固定标定。尚不能据此推断实车定位、坡道、任意多次揉库或实时运行表现。

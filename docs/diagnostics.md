@@ -1,5 +1,9 @@
 # 专项诊断手册
 
+[文档中心](README.md) · [快速开始](quickstart.md) · [接口说明](architecture.md)
+
+以下是独立模块的研究工具。先按各节采集输入，再运行依赖本地记录的回放。只想完成泊车时使用 `carla-parking demo`。
+
 [驾驶员交互、控制权移交和停车评价](driver.md)
 
 [静止启动与近场观测](nearfield.md)

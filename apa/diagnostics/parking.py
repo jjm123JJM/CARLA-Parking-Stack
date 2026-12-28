@@ -7,6 +7,7 @@ from apa.contracts import GridSpec
 from apa.mapping.history import accumulate
 from apa.planning.analytic import decide
 from apa.evaluation.parking import render, alignment, audit
+from apa.resources import CONFIG
 from apa.storage import ROOT, read, write_json, experiment
 
 
@@ -17,8 +18,8 @@ def main(argv=None):
     source = ROOT / "results/occupancy"
     data = json.loads(read(source / "map.json"))
     maps = np.load(source / "grids.npy", allow_pickle=False)
-    p = json.loads(read(ROOT / "config/parking.json"))
-    v = json.loads(read(ROOT / "config/vehicles/model3.json"))
+    p = json.loads(read(CONFIG / "parking.json"))
+    v = json.loads(read(CONFIG / "vehicles/model3.json"))
     if maps.ndim != 3 or len(maps) == 0:
         raise ValueError("缺少占用图")
     grid = GridSpec(maps.shape[2], maps.shape[1], data["params"]["grid_m"])

@@ -1,16 +1,18 @@
 # 局部 APA 启动、地图覆盖与规划效率
 
+[文档中心](README.md) · [近场启动](nearfield.md) · [融合建图](fusion.md)
+
 [当前传感器和时序](sensors.md)已切换为 production。
 
 驾驶员停车后选位，规划从给定后轴位姿开始。实验沿用 Town05_Opt、同一 P06 目标和 5 cm 规划网格。固定点击模拟车机选位，独立车位编号只用于场景和评测。[驾驶员控制台](driver.md)显示试算结果，点击绿色候选并单独确认后正式规划。
 
 ## 复现
 
-在项目根目录使用 carla 环境。在线需要空闲异步 CARLA 0.9.16，切换至 Town05_Opt。按研究问题挑选命令即可。
+在项目根目录使用已安装依赖的项目环境。在线需要空闲异步 CARLA 0.9.16，切换至 Town05_Opt。按研究问题挑选命令即可。
 
 ```powershell
-python -m apa.apps.online --suite activation --case stationary --select user
-python -m apa.apps.online --suite coverage --case partial --select user
+carla-parking run --suite activation --case stationary --select user
+carla-parking run --suite coverage --case partial --select user
 python -m apa.apps.benchmark --suite activation
 python -m apa.apps.benchmark --suite approach
 python -m apa.apps.benchmark --suite coverage

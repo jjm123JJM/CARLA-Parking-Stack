@@ -12,6 +12,9 @@ class Condition:
     localization: str = "nominal"
 
 
+# V1.0 八项按固定顺序各执行一次，完整研究矩阵仍由 CASES 定义。
+REPRESENTATIVE = ("A01", "A05", "A06", "B01", "C01", "D04", "D10", "E05")
+
 DRIVER = (
     "choice",
     "unavailable",

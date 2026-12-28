@@ -8,7 +8,8 @@ from apa.adapters.sequence import sample_at, scan_at
 from apa.runtime.observations import Observations
 from apa.mapping.occupancy import contours
 from apa.evaluation.occupancy import score
-from apa.storage import ROOT, read, save_image, write_json
+from apa.resources import CONFIG
+from apa.storage import read, save_image, write_json
 
 
 def render(view, grid, cells, states):
@@ -48,7 +49,7 @@ def replay(run, out, p):
     cfg = seq["config"]
     if cfg["fusion"]["ground"] != "local" or not seq.get("lidar"):
         raise ValueError("缺少局部标定或雷达")
-    opts = json.loads(read(ROOT / "config/slots.json"))
+    opts = json.loads(read(CONFIG / "slots.json"))
     sensor = Observations(cfg, opts, p)
     bev = sensor.grid
     if bev != GridSpec(500, 500, 0.04):

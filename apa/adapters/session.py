@@ -30,6 +30,18 @@ class Session:
         return result
 
 
+def require_idle(world, *, exclusive=True):
+    if world.get_settings().synchronous_mode:
+        raise RuntimeError("已有同步控制器")
+    if exclusive:
+        actors = world.get_actors()
+        if any(
+            len(actors.filter(kind))
+            for kind in ("vehicle.*", "sensor.*", "walker.*", "controller.*")
+        ):
+            raise RuntimeError("请使用空闲仿真实例")
+
+
 @contextmanager
 def session(folder=None, scene=None, step=0.05, client=None, *, substeps=None):
     if substeps is not None and (
@@ -42,15 +54,7 @@ def session(folder=None, scene=None, step=0.05, client=None, *, substeps=None):
         client = carla.Client("127.0.0.1", 2000)
     client.set_timeout(60)
     world = client.get_world()
-    if world.get_settings().synchronous_mode:
-        raise RuntimeError("已有同步控制器")
-    if scene or step:
-        actors = world.get_actors()
-        if any(
-            len(actors.filter(kind))
-            for kind in ("vehicle.*", "sensor.*", "walker.*", "controller.*")
-        ):
-            raise RuntimeError("请使用空闲仿真实例")
+    require_idle(world, exclusive=bool(scene or step))
     if scene and world.get_map().name.split("/")[-1] != scene["map"]:
         world = client.load_world(scene["map"])
     original = world.get_settings()

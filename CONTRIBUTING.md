@@ -1,6 +1,8 @@
-# 变更与验证
+# 工程验证与记录规范
 
-从[运行链路](docs/runtime.md)定位责任模块。一个问题用一条 Issue 记录最小复现，一个可独立回退的改动用一个 PR 交付。个人开发也可以直接使用模板自查。项目根目录运行命令。
+[文档中心](docs/README.md) · [版本说明](CHANGELOG.md)
+
+本文记录 Windows V1.0 的工程验证方法。一般运行只需[安装指南](docs/quickstart.md)。
 
 ## 先确定影响范围
 
@@ -44,15 +46,12 @@ try {
 | [ScenarioRunner 单测](https://github.com/carla-simulator/scenario_runner/blob/0790213876fd3bbde39c3aafc22f7004f8d069bc/.github/workflows/unit_test.yml) 与 [场景管理器](https://github.com/carla-simulator/scenario_runner/blob/0790213876fd3bbde39c3aafc22f7004f8d069bc/srunner/scenariomanager/scenario_manager.py) | 让普通检查脱离仿真实例，把场景结束、评价、超时与清理分开检查。沿用本项目现有适配器和记录，不在云端启动游戏。 |
 | [PythonRobotics 贡献检查](https://github.com/AtsushiSakai/PythonRobotics/blob/ef64608ceb0012f2a0b3d532fddc80243e807cfa/.github/pull_request_template.md) 与 [Hybrid A* 测试](https://github.com/AtsushiSakai/PythonRobotics/blob/ef64608ceb0012f2a0b3d532fddc80243e807cfa/tests/test_hybrid_a_star.py) | 让示例能无界面执行，要求变更附测试、问题与文档。自动泊车还要核对数值、拒绝原因及安全停稳。 |
 
-## 私有版本管理
+## 交付范围
 
-当前仅在本地管理版本，不自动提交、打标签、推送、创建 Release 或发布 Python 包。项目名为 CARLA-Parking-Stack，Python 导入路径保留 apa。版本号以 pyproject.toml 为准。
+源码、配置、场景、测试、文档、精选演示、依赖和工程管理文件构成项目主体。历史会话、学习笔记、个人配置和仿真器留在本机。工程复核应注明源码标识和本地差异、客户端与服务端版本、依赖、地图、硬件、场景重复数及失败记录。关键指标注明单位，并区分仿真时间和墙钟时间。
 
-1. 在 main 基础上按任务使用短期分支。每个可回退的改动同步更新测试与[变更记录](CHANGELOG.md)，保留有明确指标的独立算法对照。
-2. 变更候选先做暂存差异检查，再从暂存区导出干净副本验证。只纳入源码、配置、场景、文档、精选演示、依赖和工程管理文件。每次核对新增路径，禁止整个工作区无差别暂存。
-3. 新的闭环报告写明提交号和本地差异、客户端与服务端版本、依赖、地图、硬件、场景重复数和失败记录。关键指标同时标明单位和仿真或墙钟口径。
-4. 经负责人确认后才生成对应版本提交与标签。破坏性接口变更、兼容功能、修复分别评估主、次、补丁版本。预发布阶段在变更记录中明确迁移方式。对外分发另行核查第三方材料与访问范围。
+## 本地实验写入
 
-## 实验发布
+以下约定针对开发采集与普通批测。独立八项复现按[运行指南](docs/quickstart.md)管理。
 
 从源码根目录运行。单次与批测清单记录 Git HEAD、代码和配置摘要及开发目录改动状态。artifacts.json 逐文件登记相对路径。保留未登记文件，同名冲突中止发布。旧目录清单需要逐项核实文件归属后再更新。批次清理、完整性校验、评分及报告渲染在发布前完成。离线 --rescore 会临时复制登记文件，需要相应磁盘空间。普通批测的 driver 套件只支持列举，交互验证使用 python -m apa.apps.diagnose driver。

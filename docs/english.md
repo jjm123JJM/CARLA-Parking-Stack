@@ -1,33 +1,47 @@
 # CARLA-Parking-Stack
 
-[中文首页](../README.md) · [Results](results.md) · [Runtime](runtime.md) · [Development](../CONTRIBUTING.md)
+[中文首页](../README.md) · [Results](v1-summary.md) · [Runtime](runtime.md) · [Documentation](README.md)
 
 Private research software for closed-loop reverse parking in CARLA 0.9.16. No open-source license has been granted.
 
 ![A pedestrian crosses the planned path in Town05](assets/parking_demo.gif)
 
-The vehicle searches a straight aisle using four rigid RGB cameras, a 64-channel LiDAR, GNSS and an IMU. It detects markings in a bird’s-eye view, checks ground coverage and selects a feasible slot. Hybrid A* with Reeds–Shepp connections produces a path. The controller follows the smoothed path using curvature feedforward and Pure Pursuit feedback. After a blockage clears, planning restarts from the current rear axle pose using the updated map and the locked target.
+V1.0 acceptance run C01 at 2× speed. The center view holds the last pre-planning BEV. The right panel shows the planning snapshots, the vehicle estimate and the recorded rear-axle track. [Driver HMI](assets/driver_hmi.gif) · [Illustrated walkthrough](showcase.md)
+
+The vehicle searches a straight aisle using four rigid RGB cameras, a 128-channel forward LiDAR, twelve simulated ultrasonic probes, GNSS and an IMU. It detects markings in a bird’s-eye view, checks ground coverage and selects a feasible slot. Hybrid A* with Reeds–Shepp connections produces a path. The controller follows the smoothed path using curvature feedforward and Pure Pursuit feedback. After a blockage clears, planning restarts from the current rear axle pose using the updated map and the locked target.
 
 ## Run locally
 
-Use Windows x64 and Python 3.10. Run from the checkout root in an activated virtual environment. The distribution is called CARLA-Parking-Stack and the Python import remains `apa`.
+Use Windows x64 and Python 3.10. Extract the [CARLA 0.9.16 Windows server](https://github.com/carla-simulator/carla/releases/tag/0.9.16) separately. Choose the source tree containing `apa/apps/cli.py`. Run from the checkout root in Anaconda PowerShell Prompt. The distribution is called CARLA-Parking-Stack and the Python import remains `apa`.
 
 ```powershell
-python -m pip install -c requirements/constraints-py310.txt -e .
+conda create -n carla-parking python=3.10 -y
+conda activate carla-parking
+python -m pip install -c requirements/constraints-py310.txt -e ".[simulation]"
 python -m pip check
-python -m unittest discover -s tests -v
-python -m apa.apps.benchmark --suite native --list
+carla-parking check --offline
 ```
 
-Offline tests skip the paired replay when local recordings are absent. For a live run, start an idle, exclusive, asynchronous CARLA 0.9.16 server on localhost port 2000. The job can change the map to Town05_Opt and leaves it loaded.
+For a live run, start `CarlaUE4.exe` with an idle, exclusive, asynchronous CARLA 0.9.16 server on localhost port 2000. The job can change the map to Town05_Opt and leaves it loaded.
 
 ```powershell
-python -m pip install -c requirements/constraints-py310.txt -e ".[simulation]"
-python -m apa.apps.online
+carla-parking check
+carla-parking demo
 ```
 
 Inspect `results/online/score.json` and `results/online/online.mp4`. Runs replace the last result for the same condition.
 
+The demo starts at rest and parks on the right. Expect `PASS` and `PARKED`. Use `python -m apa` if the launcher is missing.
+
+| Goal | Command |
+|---|---|
+| Run the pedestrian scenario above | `carla-parking run --suite obstruction --case crossing` |
+| Pick a green slot and confirm in the Tk window | `carla-parking interactive` |
+| Inspect the eight conditions offline | `carla-parking evaluate list` |
+| Run all eight once with scripted driver input | `carla-parking evaluate` |
+
+Space pauses or requests resumption. Esc requests a safe stop. The HMI clip reconstructs a separate scripted session with a different slot layout. For the batch, open `results/reproduction/representative/report/index.html`. Use `carla-parking evaluate --name trial2` for another run.
+
 ## Scope
 
-The default production rig uses four cameras, one forward LiDAR and twelve ultrasonic probes. See [fusion experiments](fusion.md). The following results use the historical roof rig. Across 48 runs in one Town05 aisle, robust passed 12 of 21 parking tasks and all three sustained stops. Baseline passed 9 of 21 parking tasks and ended before the intervention in all three sustained-stop scenarios. Neither method passed the ±3° initial heading cases. No collisions were recorded. The demo is separate. Only [summary evidence](field.md) remains from those runs. Sensor perturbations were evaluated offline. Flat ground, idealized localization, synchronous simulation and a single direction change in that benchmark limit generalization. Real-time performance and physical vehicle operation are unverified. The [motion trials](aisle.md) include a five-direction-change maneuver. Custom RoadRunner maps are outside the V1.0 scope.
+Windows V1.0 is the sole project deliverable. The frozen evaluation recorded six completed maneuvers, one correct rejection of an occupied bay and one stopped handover, with zero collisions. Each condition ran once. Both targets were in the same row, approached in opposite directions. This covers perpendicular reverse parking in a flat Town05_Opt aisle with a Model 3. It cannot establish a success rate, real vehicle safety or real-time performance. The [package identifier 1.0.1](../CHANGELOG.md) distinguishes the installation tools from the frozen evaluation snapshot.

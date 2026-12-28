@@ -6,7 +6,9 @@ from apa.contracts import GridSpec, BODY_MARGIN_M
 from apa.camera_models import OpenCVCamera
 import re
 
-DEFAULT = Path(__file__).resolve().parents[1] / "config/system.json"
+from apa.resources import CONFIG
+
+DEFAULT = CONFIG / "system.json"
 
 
 def keys(data, names):

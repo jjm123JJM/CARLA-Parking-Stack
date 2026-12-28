@@ -5,7 +5,8 @@ import traceback
 from apa.configuration import settings
 from apa.scenarios.catalog import record
 from apa.adapters.projection import projection, Receiver, PROFILES
-from apa.storage import ROOT, read, write_json
+from apa.resources import CONFIG
+from apa.storage import read, write_json
 
 from apa.odometry import Odometry
 from apa.control import validate_tracking
@@ -31,18 +32,18 @@ def batch_name(suite, rig):
 def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
     if variant not in VARIANTS:
         raise ValueError(variant)
-    cfg = settings(ROOT / "config/body.json")
+    cfg = settings(CONFIG / "body.json")
     names = ["tracking", "occupancy", "search", "slots", "parking"]
     names.extend(["aisle", "ultrasonic", "transport"])
     if variant == "robust":
         names.append("robust")
-    params = {k: json.loads(read(ROOT / "config" / (k + ".json"))) for k in names}
+    params = {k: json.loads(read(CONFIG / (k + ".json"))) for k in names}
     if rig not in RIGS:
         raise ValueError(rig)
     if localization not in PROFILES:
         raise ValueError("localization profile")
     params["localization"] = dict(
-        json.loads(read(ROOT / "config/localization.json")), profile=localization
+        json.loads(read(CONFIG / "localization.json")), profile=localization
     )
     loc = params["localization"]
     if (
@@ -51,8 +52,8 @@ def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
         or not 0 < params["tracking"]["approach_brake_mps2"] < 20
     ):
         raise ValueError("当前轮速标定要求 Model 3、16 个子步及有效制动参数")
-    params["fusion"] = json.loads(read(ROOT / "config/fusion.json"))
-    params["occupancy"]["lidar"] = json.loads(read(ROOT / "config/forward.json"))
+    params["fusion"] = json.loads(read(CONFIG / "fusion.json"))
+    params["occupancy"]["lidar"] = json.loads(read(CONFIG / "forward.json"))
     if not 0 < params["fusion"]["partial_segment_m"] < params["slots"]["min_segment_m"]:
         raise ValueError("短标线长度配置错误")
     if variant == "robust" and not 0 <= params["robust"]["risk_weight"] <= 100:
@@ -99,7 +100,7 @@ def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
         from apa.runtime.driver import validate_driver
 
         params["driver"] = validate_driver(
-            json.loads(read(ROOT / "config/driver.json")),
+            json.loads(read(CONFIG / "driver.json")),
             STEP,
             stop_mps=params["tracking"]["stop_mps"],
             response_s=case["limits"]["max_stop_s"],
@@ -114,18 +115,24 @@ def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
     )
 
 
-def connect(case):
-    if case["scene"]["map"].endswith("_REPLACE_ME"):
+def client_for_map(map_name, timeout=60):
+    if map_name.endswith("_REPLACE_ME"):
         raise ValueError("RoadRunner example only")
     import carla
 
-    c = carla.Client("127.0.0.1", 2000)
-    c.set_timeout(60)
-    if [s.split("/")[-1] for s in c.get_available_maps()].count(
-        case["scene"]["map"]
-    ) != 1:
-        raise ValueError("地图尚未安装或名称冲突")
-    return c
+    client = carla.Client("127.0.0.1", 2000)
+    client.set_timeout(timeout)
+    try:
+        maps = client.get_available_maps()
+    except RuntimeError as exc:
+        raise RuntimeError("无法获取地图，请启动 CARLA 0.9.16 并检查本机 2000 端口") from exc
+    if [s.split("/")[-1] for s in maps].count(map_name) != 1:
+        raise ValueError(f"{map_name} 尚未安装或名称冲突")
+    return client
+
+
+def connect(case):
+    return client_for_map(case["scene"]["map"])
 
 
 def execute(

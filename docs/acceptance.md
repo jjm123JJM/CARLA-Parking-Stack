@@ -1,5 +1,7 @@
 # CARLA-Parking-Stack V1.0 正式验收
 
+[文档中心](README.md) · [正式结果](v1-summary.md) · [独立复现](quickstart.md#复现八个代表场景)
+
 [V1.0 项目总结与正式验收结果](v1-summary.md) · 8 个代表场景各执行一次，全部符合，零碰撞。
 
 本次为学习项目的功能验收。候选版本 `38f817e`，范围在采集前确定。在线记录与开发实验分开，结论只适用于这八次仿真。
@@ -32,6 +34,8 @@
 - 任何算法、阈值、判分规则或场景实质变化都要重新冻结候选及适用范围，禁止跨版本拼接通过。只允许修正已证明属于测量工具的问题，原始证据完整时统一复算并注明影响。未完成的场景不能事后降为观察项。若明确缩小范围，须在运行前另行确认并同步版本声明。
 
 ## 3. 场景库与预期行为（含研究用条件）
+
+下表是条件字典。正式运行只取第 2 节列出的八项。可直接跳至[评价判据](#4-评价指标和判据)。
 
 下表每行一个条件。**现有**表示已有入口或场景定义，不保证现有评分器覆盖全部条款。**新增**表示本轮已接入独立布景或注入，不允许用历史截图或近似条件顶替。组内共用模板，场景坐标为米，航向为度。A、B、C 默认固定点击，D 走用户模式。表中“泊入”均需满足第 4 节全部适用条款。
 
@@ -124,6 +128,12 @@ E05 验证有限窗口下当前融合定位能否支撑泊入。D15 验证整个
 
 ## 6. 工程入口与复核流程
 
+### 下载后独立复现
+
+在包含统一入口的源码中运行 `carla-parking evaluate list` 查看八项，`carla-parking evaluate` 连接仿真器。用户结果独立写入 `results/reproduction/representative/`，使用 `carla-parking evaluate rescore` 离线复算。无需原机器的脚本和历史数据。详见[运行指南](quickstart.md)。
+
+### 研究用批次工具
+
 在项目根目录的 carla 环境运行。第一条仅装配条件并核对计划数。第二条会连接空闲的 CARLA，示例批次名仅限开发。第三条继续未执行项，第四条仅离线重算。使用相同的条件顺序、轮数与批次名。
 
 ```powershell
@@ -137,11 +147,7 @@ python -m apa.apps.acceptance rescore --cases B01 E02 --rounds 2 --batch smoke
 - [调度器](../apa/apps/acceptance.py)先写 manifest.json，每个执行位如 E02_02 单独保存。start 拒绝覆盖。resume 核对计划、提交、源码与参数摘要、环境及记录身份。出现未完成或关键风险时暂停后续调度。已确认外部中断才能在 resume 后追加 `--retry E02_02 --reason "具体外因"`。原记录保留，补测存入 supplements，不能替换有效失败。开发 rescore 允许换评分代码，分别标明 source 和 scorer，仍核对采集输入与场景。
 - [注入器](../apa/adapters/injection.py)只改变传感器发布内容。E01 和 D14 在通信层丢弃主雷达序号 52–90，D15 丢弃导航序号 106。依 transport.json 核对实际丢失、注入与到达情况。E05 在 4–22 s 内每四帧应缺失一次 GNSS，共 90 次，前后均须有被接受的观测。
 - [独立评分](../apa/evaluation/acceptance.py)读取原始输入、清理记录、真值轨迹、候选及规划证据。涉及故障时区分注入、检出和停稳三个时刻。检查原始任务结果和预期行为，保留已有 FAIL 或 ERROR。每次更新 [报告](../apa/evaluation/acceptance_report.py)，report/index.html 用于查阅和追溯，runs.csv 每个计划位一行，report.json 含分组、各条件中位与最差值、逐项检查和版本信息。未完成或不符合均返回非零退出码。
-- 候选版 CLI 的 `--formal` 仅支持完整 31 条件三轮。此次使用本地 `results/acceptance/run_v1.py` 固定八项一轮，校验干净提交和源码摘要，先写 `manifest.json`，再依次调用原有 capture、evaluate、dangerous、publish。未修改候选代码或单项判据。报告模板的可见界面提示适用于扩展检查。下方命令只读复算原批次，在同一候选环境、项目根目录运行，不连接 CARLA。
-
-```powershell
-python -B -c "from pathlib import Path; from apa.apps.acceptance import evaluate,load,verdict; p=Path('results/acceptance'); m=load(p/'manifest.json'); print([(r['id'],verdict(r)) for r in evaluate(p,m)])"
-```
+正式八项使用冻结候选和本地调度脚本，原始会话未随源码分发。上面的开发命令用于研究条件。下载后请用统一入口复现八项，报告与原始批次独立保存。
 
 ### Town05 参考几何与预检
 

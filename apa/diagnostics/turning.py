@@ -2,6 +2,7 @@
 import carla, json
 import numpy as np
 from apa.adapters.session import session
+from apa.resources import CONFIG
 from apa.storage import ROOT, experiment, read, write_json
 from apa.geometry import wheelbase_m
 
@@ -80,8 +81,8 @@ def main(argv=None):
     import argparse
 
     argparse.ArgumentParser(description=__doc__).parse_args(argv)
-    scene = json.loads(read(ROOT / "config/town05_parking.json"))
-    v = json.loads(read(ROOT / "config/vehicles/model3.json"))
+    scene = json.loads(read(CONFIG / "town05_parking.json"))
+    v = json.loads(read(CONFIG / "vehicles/model3.json"))
     with experiment(ROOT / "results/turning") as folder:
         trials = []
         for rev in [False, True]:

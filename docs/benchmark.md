@@ -1,5 +1,9 @@
 # 自动泊车场景库 v1
 
+[文档中心](README.md) · [普通单例](quickstart.md) · [八项复现规则](acceptance.md)
+
+本页介绍通用场景库及开发批测。独立复现使用 `carla-parking evaluate`，有单独的条件表、批次目录和报告。
+
 [V1.0 正式验收方案](acceptance.md) · [驾驶员交互、控制权移交和停车评价](driver.md)
 
 [当前传感器和时序](sensors.md)已切换为 production。
@@ -10,7 +14,7 @@
 
 [受限通道](aisle.md)支持指定、手选和自主选位。在线、批测及配对使用 production。配对固定地图和观测，比较边界精化，排除临停占用位和拒绝任务。
 
-默认 robust。单次 `python -m apa.apps.online --suite native --case crossing` 与批量 `python -m apa.apps.benchmark --suite native` 共用同一运行配置和评分器。显式传入 `--variant baseline` 选择基础对照。单次结果读取 results/online/score.json，批量读取 results/benchmarks/native-production-robust/scores.json，基础对照读取 results/benchmarks/native-production/scores.json。当前快照 schema 为 1，旧批次不能直接重评。批次中单项 FAIL 仍会继续执行其余场景，需检查报告。
+默认 robust。单次 `carla-parking run --suite native --case crossing` 与批量 `python -m apa.apps.benchmark --suite native` 共用同一运行配置和评分器。显式传入 `--variant baseline` 选择基础对照。单次结果读取 results/online/score.json，批量读取 results/benchmarks/native-production-robust/scores.json，基础对照读取 results/benchmarks/native-production/scores.json。当前快照 schema 为 1，旧批次不能直接重评。批次中单项 FAIL 仍会继续执行其余场景，需检查报告。
 
 重复实验在两批命令中都加 `--repeat 3`。离线复核可用 `python -m apa.apps.benchmark --suite native --variant robust --rescore`，替换方案名可检查对照组。重新评分更新本地报告，不执行驾驶。参见[实验报告](results.md)。
 

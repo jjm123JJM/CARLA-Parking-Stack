@@ -1,5 +1,11 @@
 # Town05 受限通道泊车
 
+[文档中心](README.md) · [规划实现](../apa/planning/online.py) · [跟踪控制](tracking.md)
+
+![C01 首次规划与停车后重规划](assets/path_planning.png)
+
+左右两图属于同一任务。行人离开后目标保持锁定，新的起点取自停稳时的估计位姿。下文另列早期实验。
+
 [当前传感器和时序](sensors.md)已切换为 production。
 
 ## 复现
@@ -8,8 +14,8 @@
 
 ```powershell
 python -m apa.apps.benchmark --suite motion --list
-python -m apa.apps.online --suite motion --case adjust
-python -m apa.apps.online --suite motion --case only --select user
+carla-parking run --suite motion --case adjust
+carla-parking run --suite motion --case only --select user
 python -m apa.apps.benchmark --suite motion
 ```
 

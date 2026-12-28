@@ -2,6 +2,7 @@
 import json, time
 import cv2
 import numpy as np
+from apa.resources import CONFIG
 from apa.storage import ROOT, read, experiment, write_json
 from apa.contracts import GridSpec
 from apa.perception.refine import refine
@@ -86,16 +87,16 @@ def main(argv=None):
 
     argparse.ArgumentParser(description=__doc__).parse_args(argv)
 
-    def load(path):
-        return json.loads(read(ROOT / path))
+    def load(path, base=ROOT):
+        return json.loads(read(base / path))
 
     src = load("results/occupancy/map.json")
     seq = load("results/occupancy_input/sequence.json")
     parking = load("results/parking/decisions.json")
     maps = np.load(ROOT / "results/parking/history.npy")
-    v = load("config/vehicles/model3.json")
-    p = load("config/parking.json")
-    cfg = load("config/search.json")
+    v = load("vehicles/model3.json", CONFIG)
+    p = load("parking.json", CONFIG)
+    cfg = load("search.json", CONFIG)
     if not src["session"] == seq["session"] == parking["session"]:
         raise ValueError("回放会话不符")
     g = GridSpec(maps.shape[2], maps.shape[1], src["params"]["grid_m"])

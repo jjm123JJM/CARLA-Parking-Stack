@@ -1,8 +1,14 @@
 # V1.0 传感器与通信时序
 
+[文档中心](README.md) · [环视投影](perception.md) · [定位](localization.md)
+
+![车体上的传感器安装点和朝向](assets/sensor_layout.svg)
+
+图示对应 production 配置。模拟超声探头用于近距离测距，不能据此推断实车声场性能。
+
 ## 运行与对照
 
-在项目根目录使用 carla 环境。第一条独立运行，后两条需要空闲的 CARLA 0.9.16，加载 Town05_Opt。
+在项目根目录使用已安装依赖的项目环境。第一条独立运行，后两条需要空闲的 CARLA 0.9.16，加载 Town05_Opt。
 
 ```powershell
 python -m apa.apps.diagnose sensors
