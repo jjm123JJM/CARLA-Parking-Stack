@@ -2,7 +2,7 @@
 
 [中文首页](../README.md) · [Results](v1-summary.md) · [Runtime](runtime.md) · [Documentation](README.md)
 
-Private research software for closed-loop reverse parking in CARLA 0.9.16. No open-source license has been granted.
+Closed-loop reverse parking in CARLA 0.9.16. The original code and accompanying documentation are available under the [MIT License](../LICENSE). [Third-party software and assets](sources.md) retain their respective terms.
 
 ![A pedestrian crosses the planned path in Town05](assets/parking_demo.gif)
 

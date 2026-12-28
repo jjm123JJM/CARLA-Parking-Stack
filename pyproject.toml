@@ -7,6 +7,7 @@ name = "CARLA-Parking-Stack"
 dynamic = ["version"]
 description = "Closed-loop perpendicular parking in CARLA with surround perception, planning, control and driver interaction"
 readme = "README.md"
+license = {file = "LICENSE"}
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "opencv-python>=4.8", "rsplan==1.0.10", "scipy>=1.10"]

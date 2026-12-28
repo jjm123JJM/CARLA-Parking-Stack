@@ -2,7 +2,7 @@
 
 [文档中心](README.md) · [展示图解](showcase.md)
 
-项目保持私有。以下为当前依赖与展示材料的来源记录，组件版本见[约束文件](../requirements/constraints-py310.txt)。本仓库不分发仿真器安装包、第三方 wheel 或地图资源包。
+[MIT 许可证](../LICENSE)适用于本项目的原创代码与配套文档。以下为当前依赖与展示材料的来源记录，组件版本见[约束文件](../requirements/constraints-py310.txt)。本仓库不分发仿真器安装包、第三方 wheel 或地图资源包。
 
 | 组件 | 用途与核对入口 |
 | --- | --- |

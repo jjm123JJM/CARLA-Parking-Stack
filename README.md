@@ -75,4 +75,4 @@ carla-parking demo
 
 ## 许可
 
-本仓库未提供开源许可证。
+本项目的原创代码与配套文档采用 [MIT 许可证](LICENSE)。CARLA、第三方依赖及演示画面中的第三方素材适用各自的许可条款，详见[材料来源](docs/sources.md)。
