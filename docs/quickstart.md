@@ -4,7 +4,7 @@
 
 ## 1. 准备两个独立目录
 
-- **项目源码**。有仓库访问权限时，在包含本说明的代码页使用 Code → Download ZIP 并完整解压，或用该页复制的仓库地址克隆。收到源码压缩包也可直接解压，无需 Git。请选择带有 `apa/apps/cli.py` 的源码。冻结验收标签早于统一命令行工具。
+- **项目源码**。有仓库访问权限时，在包含本说明的代码页使用 Code → Download ZIP 并完整解压，或用该页复制的仓库地址克隆。收到源码压缩包也可直接解压，无需 Git。本文命令适用于 `v1.0.1`。
 - **仿真器**。从 [CARLA 0.9.16 官方发布页](https://github.com/carla-simulator/carla/releases/tag/0.9.16) 获取 Windows 版并解压。已安装相同版本可以复用。pip 安装的是 Python 客户端，服务端需要独立启动。
 - **终端**。使用 Windows x64 和 Python 3.10。在文件管理器中打开项目根目录，在此打开 PowerShell。使用 Anaconda PowerShell Prompt 时，先用 `Set-Location` 切换到这个目录。运行以下检查应得到四个 True。
 

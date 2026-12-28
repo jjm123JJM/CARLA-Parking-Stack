@@ -4,7 +4,7 @@
 
 [V1.0 项目总结与正式验收结果](v1-summary.md) · 8 个代表场景各执行一次，全部符合，零碰撞。
 
-本次为学习项目的功能验收。候选版本 `38f817e`，范围在采集前确定。在线记录与开发实验分开，结论只适用于这八次仿真。
+测试使用提交 `38f817e`，范围在采集前确定。在线记录与开发实验分开，结论只适用于这八次仿真。
 
 ## 1. 验收对象
 
@@ -130,7 +130,7 @@ E05 验证有限窗口下当前融合定位能否支撑泊入。D15 验证整个
 
 ### 下载后独立复现
 
-在包含统一入口的源码中运行 `carla-parking evaluate list` 查看八项，`carla-parking evaluate` 连接仿真器。用户结果独立写入 `results/reproduction/representative/`，使用 `carla-parking evaluate rescore` 离线复算。无需原机器的脚本和历史数据。详见[运行指南](quickstart.md)。
+在包含统一入口的源码中运行 `carla-parking evaluate list` 查看八项，`carla-parking evaluate` 连接仿真器。用户结果独立写入 `results/reproduction/representative/`，使用 `carla-parking evaluate rescore` 离线复算。无需历史数据。详见[运行指南](quickstart.md)。
 
 ### 研究用批次工具
 
@@ -147,7 +147,7 @@ python -m apa.apps.acceptance rescore --cases B01 E02 --rounds 2 --batch smoke
 - [调度器](../apa/apps/acceptance.py)先写 manifest.json，每个执行位如 E02_02 单独保存。start 拒绝覆盖。resume 核对计划、提交、源码与参数摘要、环境及记录身份。出现未完成或关键风险时暂停后续调度。已确认外部中断才能在 resume 后追加 `--retry E02_02 --reason "具体外因"`。原记录保留，补测存入 supplements，不能替换有效失败。开发 rescore 允许换评分代码，分别标明 source 和 scorer，仍核对采集输入与场景。
 - [注入器](../apa/adapters/injection.py)只改变传感器发布内容。E01 和 D14 在通信层丢弃主雷达序号 52–90，D15 丢弃导航序号 106。依 transport.json 核对实际丢失、注入与到达情况。E05 在 4–22 s 内每四帧应缺失一次 GNSS，共 90 次，前后均须有被接受的观测。
 - [独立评分](../apa/evaluation/acceptance.py)读取原始输入、清理记录、真值轨迹、候选及规划证据。涉及故障时区分注入、检出和停稳三个时刻。检查原始任务结果和预期行为，保留已有 FAIL 或 ERROR。每次更新 [报告](../apa/evaluation/acceptance_report.py)，report/index.html 用于查阅和追溯，runs.csv 每个计划位一行，report.json 含分组、各条件中位与最差值、逐项检查和版本信息。未完成或不符合均返回非零退出码。
-正式八项使用冻结候选和本地调度脚本，原始会话未随源码分发。上面的开发命令用于研究条件。下载后请用统一入口复现八项，报告与原始批次独立保存。
+上述命令适用于自定义研究批次。复现八个代表场景请使用 `carla-parking evaluate`。
 
 ### Town05 参考几何与预检
 
@@ -184,6 +184,6 @@ python -m apa.apps.acceptance rescore --cases B01 E02 --rounds 2 --batch smoke
 
 复核时同时查看定位峰值帧和首次超限帧。检查重规划前完整连续净空窗口、注入时序、驾驶员预览和终态碰撞记录。已确认零碰撞、停车及清理的本地 CARLA RPC 超时只标未完成，核实外因后才可补测。软件异常仍计失败。修改代码后使用独立开发批次复测，不混入原批次。
 
-**观察项**包括 motion/narrow 的闭环可达边界、multipath、自动推荐、连续两次独立横穿、物理遮挡、真实低矮物体检出和复杂光照。它们不在本轮分母内。D09 是驾驶员暂停加一次横穿，不得写成两次独立横穿。发现已知安全缺陷仍需披露并评估是否阻断交付。
+**观察项**包括 motion/narrow 的闭环可达边界、multipath、自动推荐、连续两次独立横穿、物理遮挡、真实低矮物体检出和复杂光照。这些条件未计入八项测试。D09 包含驾驶员暂停和一次横穿。
 
 最终报告逐条件附证据路径，列出通过、未通过、未完成、能力边界和未证明事项。未达门槛时给出首个违例帧和责任模块，不通过改阈值或删除样本消除失败。

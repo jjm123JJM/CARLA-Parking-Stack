@@ -44,4 +44,6 @@ Space pauses or requests resumption. Esc requests a safe stop. The HMI clip reco
 
 ## Scope
 
-Windows V1.0 is the sole project deliverable. The frozen evaluation recorded six completed maneuvers, one correct rejection of an occupied bay and one stopped handover, with zero collisions. Each condition ran once. Both targets were in the same row, approached in opposite directions. This covers perpendicular reverse parking in a flat Town05_Opt aisle with a Model 3. It cannot establish a success rate, real vehicle safety or real-time performance. The [package identifier 1.0.1](../CHANGELOG.md) distinguishes the installation tools from the frozen evaluation snapshot.
+The evaluation used a Tesla Model 3 in a flat parking aisle in Town05_Opt. The vehicle parked in six scenarios, declined an occupied bay in one and stopped before handing over control in another. No collisions occurred. The two target bays were in the same row, approached from opposite directions.
+
+Each scenario ran once. These observations cannot establish a statistical success rate or real-world safety margins. The tests cover perpendicular reverse parking only. [Results by scenario](v1-summary.md) · [Version history](../CHANGELOG.md)

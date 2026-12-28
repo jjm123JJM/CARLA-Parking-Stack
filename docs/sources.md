@@ -22,4 +22,4 @@
 - 演示制作使用 Pillow、OpenCV、NumPy、Matplotlib 色表与 FFmpeg。图像处理工具不随项目分发，正常运行无需额外安装这些制作工具。
 - 原生场景独立标注见 [town05_slots.json](../scenarios/maps/town05_slots.json)，用于场景核验和独立评分。RoadRunner 示例没有附带真实地图。
 
-对外分发前，逐项复核具体版本附带的通知、依赖和素材使用范围，尤其是仿真渲染中的地图、车辆和标识。工程管理参考来源列在[开发规范](../CONTRIBUTING.md)。此清单不代表已完成第三方权利审核。
+第三方组件、地图、车辆模型和标识适用各自的许可条款。工程管理参考来源见[开发规范](../CONTRIBUTING.md)。
