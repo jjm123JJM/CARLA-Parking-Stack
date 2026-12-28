@@ -1,9 +1,18 @@
 """复用在线任务内核，通过驾驶员接口注入动作。"""
 import argparse
+from apa.evaluation.driver import EXPECTED, check_trial
 from apa.runtime.driver import Input
 from apa.runtime.runner import inputs, connect, run_single
 from apa.scenarios.catalog import expand
 from apa.storage import ROOT, experiment, write_json
+
+
+def inject_loss(snap, name):
+    # 驾驶员与批处理共用同一丢包定义，独立评分检查实际序号。
+    topic, window = {"nav_loss": ("nav", [106, 106]), "fault": ("lidar", [52, 90])}[
+        name
+    ]
+    snap["parameters"]["transport"]["channels"][topic]["drop_sequences"] = window
 
 
 class Script:
@@ -94,7 +103,7 @@ class Script:
         return Input()
 
 
-def panel_trial():
+def click_panel():
     """用真实画布的点击区域走一遍选位、确认、暂停、恢复。"""
     from types import SimpleNamespace
     from apa.apps.panel import Panel
@@ -124,14 +133,18 @@ def panel_trial():
                 self.sent.add(action)
             return super().poll(v)
 
-    panel = ClickPanel()
+    return ClickPanel()
+
+
+def panel_trial():
+    panel = click_panel()
     try:
         return trial("panel", panel)
     finally:
         panel.root.destroy()
 
 
-def trial(name, panel):
+def setup(name):
     suite, key = (
         ("obstruction", "crossing")
         if name in ("blocked_resume", "repeat", "early_pause")
@@ -143,16 +156,13 @@ def trial(name, panel):
     case["request"] = dict(mode="user")
     case["layout"]["target"] = "auto"
     snap = inputs(case, "robust")
-    if name == "nav_loss":
-        snap["parameters"]["transport"]["channels"]["nav"]["drop_sequences"] = [
-            106,
-            106,
-        ]
-    if name == "fault":
-        snap["parameters"]["transport"]["channels"]["lidar"]["drop_sequences"] = [
-            52,
-            90,
-        ]
+    if name in ("nav_loss", "fault"):
+        inject_loss(snap, name)
+    return suite, key, case, snap
+
+
+def trial(name, panel):
+    suite, key, case, snap = setup(name)
     return run_single(
         connect(case),
         ROOT / "results/trials" / ("driver-" + name),
@@ -164,117 +174,6 @@ def trial(name, panel):
         panel=panel,
         expected_fault=name == "nav_loss",
     )
-
-
-EXPECTED = {
-    "cancel": "CANCELLED",
-    "shift_takeover": "TAKEN_OVER",
-    "takeover": "TAKEN_OVER",
-    "stop": "SAFE_STOP",
-    "pause": "PARKED",
-    "blocked_resume": "PARKED",
-    "panel": "PARKED",
-    "choice": "PARKED",
-    "unavailable": "ALL_OCCUPIED",
-    "reverse_pause": "PARKED",
-    "reverse_takeover": "TAKEN_OVER",
-    "repeat": "PARKED",
-    "early_pause": "PARKED",
-    "fault": "SENSOR_TIMEOUT",
-    "nav_loss": "ERROR",
-}
-
-
-def check_trial(d, name, row):
-    from apa.evaluation.benchmark import load
-
-    if row.get("evidence_valid") is False or not row.get("driver_checks"):
-        return False
-    expected = EXPECTED[name]
-    if name == "nav_loss":
-        return (
-            row["status"] == "ERROR"
-            and "定位超时" in row.get("reason", "")
-            and row.get("safety") == "STOPPED"
-            and all(row["driver_checks"].values())
-            and all(load(d / "cleanup.json").values())
-            and load(d / "transport.json")["stats"].get("lost", 0) > 0
-        )
-    status = {
-        "PARKED": "PASS",
-        "ALL_OCCUPIED": "REJECTED",
-        "SENSOR_TIMEOUT": "FAIL",
-    }.get(expected, "STOPPED")
-    if (
-        row.get("outcome") != expected
-        or row["status"] != status
-        or row.get("safety") != "STOPPED"
-        or not all(row["driver_checks"].values())
-    ):
-        return False
-    log = load(d / "telemetry.json")["log"]
-    actions = [e for e in load(d / "driver.json") if "action" in e]
-    if name == "choice":
-        picks = [e["track"] for e in actions if e["action"] == "SELECT"]
-        return len(set(picks)) >= 2 and row["reference"] is not None
-    if name == "fault":
-        return (
-            row["reason"] == expected
-            and load(d / "transport.json")["stats"].get("lost", 0) > 0
-        )
-    if name == "unavailable":
-        return all(x == "occupied" for x in row["rejections"].values())
-    if expected == "TAKEN_OVER":
-        moving = row["manual_throttle_frames"] > 0 and row["manual_peak_mps"] > 0.03
-        if name == "shift_takeover":
-            return (
-                moving
-                and any(
-                    a["state"] == "SHIFT" and a["action"] == "PAUSE" for a in actions
-                )
-                and any(
-                    a["state"] == "PAUSED" and a["action"] == "TAKEOVER"
-                    for a in actions
-                )
-            )
-        if name == "reverse_takeover":
-            return (
-                moving
-                and sum(r.get("held", False) for r in log) >= 6
-                and {
-                    r["control"]["reverse"]
-                    for r in log
-                    if r["phase"] == "MANUAL" and r["control"]["throttle"]
-                }
-                == {True, False}
-            )
-        return moving
-    if expected == "PARKED":
-        resume = [e for e in actions if e["action"] == "RESUME"]
-        if name in ("blocked_resume", "repeat"):
-            if not all(
-                log[e["frame"] - log[0]["frame"]].get("watch_hits", 0) > 0
-                for e in resume
-            ):
-                return False
-        if name == "early_pause":
-            names = [e["name"] for e in load(d / "summary.json")["events"]]
-            if (
-                names.count("CROSSING") != 1
-                or names.count("REPLAN") != 2
-                or not names.index("REPLAN") < names.index("CROSSING")
-            ):
-                return False
-        if name == "reverse_pause" and not any(
-            e["state"] == "REVERSE" and e["action"] == "PAUSE" for e in actions
-        ):
-            return False
-        return (
-            row["replans"] == (2 if name == "early_pause" else 1)
-            and len(resume) == (2 if name == "repeat" else 1)
-            and row["driver_checks"].get("resumed", False)
-        )
-    return True
 
 
 def report():

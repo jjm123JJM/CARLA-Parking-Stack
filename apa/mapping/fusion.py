@@ -202,7 +202,22 @@ def classify(slots, m, p):
 
         halves = min(fraction(inner & side) for side in [along < 0, along >= 0])
         hits = int(((m.base == 2) & inner).sum())
+        # 平面 IPM 会把邻车立面沿视线拉长。远端单一外观证据不能定位车身。
+        # 仅降低车位状态的确定性，不清空扫掠图，也不将未知变成可用。
+        hit_mask = (m.base == 2) & inner
+        corroborated = (m.measured == 2) | (m.layers["echo_arc"] > 0.45)
+        entrance = inner & (along < 0)
+        # 入口已有大片测距路面而深处被遮挡，单视角无法判定纵深。
+        ground = m.support[0] >= p["confirm_frames"]
+        near_hits = int(np.count_nonzero(hit_mask & entrance))
+        supported = bool(np.any(hit_mask & corroborated))
+        ground_fraction = float((ground & entrance).sum() / max(1, entrance.sum()))
+        conflict = ground_fraction >= p["min_half_fraction"] and not supported
+        evidence_hits = hits if supported else (0 if conflict else near_hits)
         s.update(
+            entrance_hits=near_hits,
+            range_supported=supported,
+            entrance_ground_fraction=ground_fraction,
             lidar_state=s["occupancy"],
             fused_fraction=fraction(inner),
             half_coverage=halves,
@@ -210,7 +225,8 @@ def classify(slots, m, p):
         )
         if (
             s["occupancy"] == "occupied"
-            or hits * m.grid.resolution_m**2 >= p["min_hits"] * p["grid_m"] ** 2
+            or evidence_hits * m.grid.resolution_m**2
+            >= p["min_hits"] * p["grid_m"] ** 2
         ):
             s["occupancy"] = "occupied"
         elif (

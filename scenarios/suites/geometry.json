@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "map": "town05",
+  "template": "reverse",
+  "cases": [
+    {"id":"left","expect":"park","search_m":0,"layout":{"traffic":"full","target":"B03"},"ego_spawn":{"y":-40.06,"yaw_deg":-90}},
+    {"id":"edge","expect":"park","search_m":0,"layout":{"traffic":"full","target":"A10"},"ego_spawn":{"y":-17.03,"yaw_deg":90}},
+    {"id":"offset","expect":"park","search_m":0,"layout":{"traffic":"full","target":"P06"},"ego_spawn":{"x":-1.30,"y":-25.4232,"yaw_deg":90.48}}
+  ]
+}

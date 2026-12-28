@@ -155,4 +155,5 @@ def validate(cfg):
 
 def intrinsic(width, height, fov):
     focal = float(width / (2 * np.tan(np.deg2rad(fov / 2))))
-    return [[focal, 0, width / 2], [0, focal, height / 2], [0, 0, 1]]
+    # OpenCV remap 的整数坐标位于像素中心，视口几何中心需扣除半像素。
+    return [[focal, 0, (width - 1) / 2], [0, focal, (height - 1) / 2], [0, 0, 1]]

@@ -1,5 +1,6 @@
 """局部地图与车位状态的联合回放。"""
 import json
+from apa.evaluation.references import town05
 import cv2
 import numpy as np
 from apa.contracts import GridSpec
@@ -75,7 +76,7 @@ def replay(run, out, p):
                     frame=view.frame,
                     time_s=row["time"],
                     slots=states,
-                    contours_m=contours(cells, grid),
+                    contours_m=contours(cells, sensor.coarse),
                 )
             )
             image = render(view, bev, cells, states)
@@ -89,9 +90,7 @@ def replay(run, out, p):
         out / "map.json",
         dict(session=seq["session"], params=p, slot_params=opts, frames=results),
     )
-    refs = json.loads(read(ROOT / "config/town05_parking_slots_reference.json"))[
-        "slots"
-    ]
+    refs = town05()["slots"]
     report = score(seq["frames"], results, bev, refs, opts["match_iou"])
     report.update(
         session=seq["session"],

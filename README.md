@@ -83,7 +83,7 @@ python -m apa.apps.benchmark --suite native --variant robust --repeat 3
 python -m apa.apps.compare_benchmarks --suite native
 ```
 
-前两条运行 CARLA，第三条生成 `results/benchmarks/native-production-comparison/report.html`。相同条件重跑更新对应结果。按需使用 [场景库](docs/benchmark.md) 和 [回放测试](CONTRIBUTING.md)。
+前两条运行 CARLA，第三条生成 `results/benchmarks/native-production-comparison/report.html`。相同条件重跑更新对应结果。按需使用 [场景库](docs/benchmark.md)、[V1.0 验收方案及开发验证入口](docs/acceptance.md) 和 [回放测试](CONTRIBUTING.md)。
 
 [历史实验取舍](docs/field.md) · [起点偏移套件](scenarios/suites/offsets.json)
 

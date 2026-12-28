@@ -1,5 +1,6 @@
 """评估每帧作为独立起点的倒车入库可行性，不下发控制。"""
 from collections import Counter
+from apa.evaluation.references import town05
 import json
 import numpy as np
 from apa.contracts import GridSpec
@@ -70,9 +71,7 @@ def main(argv=None):
         seq = json.loads(read(seq_file))
         if seq["session"] == data["session"]:
             summary["alignment"] = alignment(diagnostics, seq)
-            refs = json.loads(
-                read(ROOT / "config/town05_parking_slots_reference.json")
-            )["slots"]
+            refs = town05()["slots"]
             summary["audit"] = [
                 dict(
                     frame=row["frame"],

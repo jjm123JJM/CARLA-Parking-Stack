@@ -106,11 +106,6 @@ def inputs(case, variant, *, rig=DEFAULT_RIG, localization="nominal"):
         )
     json.dumps(params, allow_nan=False)
     return dict(
-        **(
-            {"evaluation_slots": record("maps", "town05_aisle_labels")["slots"]}
-            if "layout" in case
-            else {}
-        ),
         schema=1,
         rig_profile=rig,
         config=cfg,
@@ -133,12 +128,15 @@ def connect(case):
     return c
 
 
-def execute(client, folder, key, case, snapshot, *, collect=False, panel=None):
+def execute(
+    client, folder, key, case, snapshot, *, collect=False, panel=None, injection=None
+):
     from apa.runtime.keyframes import Keyframes
     from apa.adapters.session import session
     from apa.adapters.crossing import Intervention
     from apa.adapters.live import Live
 
+    live = None
     entry = dict(id=key, error=None, visibility_required=True)
     write_json(folder / "scenario.json", case)
     before = time.perf_counter()
@@ -160,6 +158,7 @@ def execute(client, folder, key, case, snapshot, *, collect=False, panel=None):
                 p["ultrasonic"],
                 p["transport"],
             )
+            live.injection = injection
             project = projection(st.world.get_map(), scene["ego_spawn"])
             nav = Odometry(
                 Receiver(project, p["localization"]), cfg["rig"], p["localization"]
@@ -222,11 +221,16 @@ def execute(client, folder, key, case, snapshot, *, collect=False, panel=None):
                         stats=dict(live.bus.stats),
                         sent=dict(live.bus.seq),
                         frames=live.trace,
+                        intervention=mission.intervention.trace,
+                        injected=injection.events if injection else [],
+                        dropped=live.bus.dropped,
                     ),
                 )
     except Exception as exc:
         entry["error"] = f"{type(exc).__name__}: {exc}"
         (folder / "failure.txt").write_text(traceback.format_exc(), encoding="utf8")
+    if live is not None:
+        entry["final_collisions"] = list(live.hits)
     entry["wall_s"] = time.perf_counter() - before
     cleanup = folder / "cleanup.json"
     entry["clean"] = cleanup.exists() and clean(json.loads(read(cleanup)))

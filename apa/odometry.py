@@ -39,6 +39,7 @@ class Odometry:
         self.std = np.radians(cfg["compass_std_deg"])
         self.gravity = []
         self.still = 0
+        self.reacquiring = False
         if (
             type(cfg["wheel_interval_frames"]) is not int
             or cfg["wheel_interval_frames"] < 1
@@ -71,12 +72,16 @@ class Odometry:
         ):
             raise ValueError("定位参数无效")
 
-    def correct(self, indices, innovation, std, gate=np.inf):
+    def correct(self, indices, innovation, std, gate=np.inf, *, recovery=False):
         h = np.eye(5)[indices]
         r = np.eye(len(indices)) * std**2
         s = h @ self.p @ h.T + r
         if innovation @ np.linalg.solve(s, innovation) > gate:
             return False
+        if recovery:
+            # 重捕首点仍按原观测方差做离群门控，再限制单次更新对位置的牵引。
+            r += h @ self.p @ h.T
+            s = h @ self.p @ h.T + r
         gain = np.linalg.solve(s, h @ self.p).T
         self.x += gain @ innovation
         a = np.eye(5) - gain @ h
@@ -219,12 +224,19 @@ class Odometry:
                 cfg["lateral_std_mps"],
                 9.0,
             )
+            if status == "missing":
+                self.reacquiring = True
             if z is not None:
-                status = (
-                    "accepted"
-                    if self.correct([0, 1], z - self.x[:2], cfg["gnss_std_m"], 9.21)
-                    else "rejected"
+                accepted = self.correct(
+                    [0, 1],
+                    z - self.x[:2],
+                    cfg["gnss_std_m"],
+                    9.21,
+                    recovery=self.reacquiring,
                 )
+                if accepted:
+                    self.reacquiring = False
+                status = "accepted" if accepted else "rejected"
         self.previous_wheel = wheel
         self.last = t
         self.index += 1

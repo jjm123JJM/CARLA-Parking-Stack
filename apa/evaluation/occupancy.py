@@ -5,7 +5,7 @@ from apa.evaluation.slots import evaluate
 def score(rows, results, grid, refs, threshold):
     detection, matched = evaluate(rows, results, grid, refs, threshold)
     counts = {
-        r["id"]: dict(expected=r["occupancy_manual"], free=0, occupied=0, unknown=0)
+        r["id"]: dict(expected=r["state"], free=0, occupied=0, unknown=0)
         for r in refs
     }
     correct = false_free = known = 0

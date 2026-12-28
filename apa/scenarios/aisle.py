@@ -7,8 +7,17 @@ def configure(case, layout):
     traffic, target = layout["traffic"], layout["target"]
     if (
         case["scene"]["map"] != "Town05_Opt"
-        or traffic not in ("adjacent", "full", "narrow", "adjust", "white", "choice")
-        or target not in ("P05", "P06", "auto", "B08")
+        or traffic
+        not in (
+            "adjacent",
+            "full",
+            "narrow",
+            "adjust",
+            "white",
+            "choice",
+            "unavailable",
+        )
+        or target not in ("B03", "P05", "P06", "auto", "B08", "A10")
     ):
         raise ValueError("不支持的通道实验")
     parked = {"P05": [-6.85, -29.96, 0]}
@@ -28,7 +37,9 @@ def configure(case, layout):
             ]
     if traffic == "choice":
         del parked["P05"], parked["A07"]
-    if traffic == "white":
+    if traffic == "unavailable":
+        parked["B10"] = [-6.85, -18.8, 0]
+    if traffic in ("white", "unavailable"):
         parked["P06"] = [-6.85, -27.19, 0]
         case["scene"]["parked_colors"] = {"P06": "255,255,255"}
     case["scene"]["parked"] = parked
@@ -41,7 +52,9 @@ def configure(case, layout):
         if target == "auto"
         else dict(
             mode="fixed",
-            click_m=[{"P06": -1.7, "P05": -4.5, "B08": 1.1}[target], 5.4],
+            click_m=[-1.73, -5.35 if target == "B03" else -5.18]
+            if target in ("B03", "A10")
+            else [{"P06": -1.7, "P05": -4.5, "B08": 1.1}[target], 5.4],
             gate_m=1.0,
         )
     )

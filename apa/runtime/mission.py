@@ -61,6 +61,8 @@ class Mission:
         self.record.event(name, self.t)
 
     def tick(self, **control):
+        if getattr(self.live, "injection", None) is not None:
+            self.live.injection.arm(self.phase, getattr(self, "speed", 0.0))
         t, fix, imu, xyz = self.live.tick(parking=self.phase != "SEARCH", **control)
         self.t = t
         self.pose, self.speed = self.nav.update(fix, imu, self.live.wheels, control)

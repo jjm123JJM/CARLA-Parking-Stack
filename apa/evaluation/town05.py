@@ -1,5 +1,6 @@
 """Town05 独立评估。"""
 import json, argparse
+from apa.evaluation.references import town05
 from pathlib import Path
 import cv2
 import numpy as np
@@ -22,7 +23,7 @@ def measure(rgb, valid, uv, spec, e):
         return dict(result, reason="no_white_pixels")
     t = np.linspace(0.05, 0.95, 50)[:, None]
     xy = np.rint(
-        np.vstack([uv[a] * (1 - t) + uv[b] * t for a, b in [(0, 1), (1, 2), (3, 0)]])
+        np.vstack([uv[a] * (1 - t) + uv[b] * t for a, b in [(2, 3), (1, 2), (3, 0)]])
     ).astype(int)
     if not spec.contains(xy).all() or not valid[xy[:, 1], xy[:, 0]].all():
         return dict(result, reason="unobserved")
@@ -45,7 +46,7 @@ def evaluate(run):
     summary.unlink(missing_ok=True)
     (run / "evaluation_slots_overlay.png").unlink(missing_ok=True)
     config = read(ROOT / "config/town05_parking.json")
-    refs = read(ROOT / "config/town05_parking_slots_reference.json")
+    refs = town05()
     base = validate(run, fail=False)
     cfg = read(run / "fusion_report.json")["config"]
     spec = GridSpec(**cfg["fusion"]["grid"])
@@ -60,18 +61,18 @@ def evaluate(run):
     lines = {}
     for slot in refs["slots"]:
         if slot["id"] in ("P01", "P02"):
-            for x, y, *_ in slot["corners_world_m"]:
+            for x, y, *_ in slot["corners"]:
                 in_roi &= (
                     roi["x_min"] <= x <= roi["x_max"]
                     and roi["y_min"] <= y <= roi["y_max"]
                 )
-            uv = spec.pixels(spec.world_xy(slot["corners_world_m"], meta["reference"]))
+            uv = spec.pixels(spec.world_xy(slot["corners"], meta["reference"]))
             lines[slot["id"]] = measure(rgb, valid, uv, spec, cfg["evaluation"])
     local = cfg["fusion"]["ground"] == "local"
     checks = {
         "surround": base["passed"],
         "references_in_roi": in_roi,
-        "map": meta["map"].split("/")[-1] == config["map"] == refs["map"],
+        "map": meta["map"].split("/")[-1] == config["map"],
         "same_config": scenario["config"] == config,
         "parked_environment_unchanged": scenario["parked_environment_unchanged"],
         "weather_restored": read(run / "weather_cleanup.json")["restored"],

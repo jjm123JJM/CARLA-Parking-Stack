@@ -61,8 +61,8 @@ class SlotTests(unittest.TestCase):
             dict(frame=i, slots=[Slot(self.q, 0.9, i).record()] * 2) for i in [1, 2]
         ]
         refs = [
-            dict(id="a", corners_world_m=self.q),
-            dict(id="b", corners_world_m=self.q + 30),
+            dict(id="a", corners=self.q),
+            dict(id="b", corners=self.q + 30),
         ]
         report, _ = evaluate(rows, preds, self.grid, refs, 0.65)
         self.assertEqual(report["eligible"], 2)

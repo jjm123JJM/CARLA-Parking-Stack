@@ -36,6 +36,7 @@ class Bus:
         self.waiting = defaultdict(list)
         self.cache = defaultdict(lambda: deque(maxlen=cfg["capacity"]))
         self.seq = Counter()
+        self.dropped = []
         self.stats = Counter()
         self.clock = -1.0
         if (
@@ -73,6 +74,7 @@ class Bus:
         # 可复现的通道中断按发布序号注入，不向算法暴露故障标记。
         window = c.get("drop_sequences")
         if window and window[0] <= self.seq[topic] <= window[1]:
+            self.dropped.append(dict(topic=topic, frame=frame, seq=self.seq[topic]))
             self.stats["lost"] += 1
             return
         if self.rng.random() < c["loss"]:

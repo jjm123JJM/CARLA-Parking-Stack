@@ -1,5 +1,6 @@
 """离线配对评估。人工参考只在两种规划器运行结束后读取。"""
 import json
+from apa.evaluation.references import town05
 import cv2
 import numpy as np
 from apa.storage import ROOT, read, write_json
@@ -28,7 +29,7 @@ def quality(data, seq, refs, grid, v):
     for row, pose in zip(data, seq, strict=True):
         used = set()
         for ref in refs:
-            q = grid.world_xy(ref["corners_world_m"], pose).astype(np.float32)
+            q = grid.world_xy(ref["corners"], pose).astype(np.float32)
             if not grid.contains(grid.pixels(q)).all():
                 continue
             candidates = [
@@ -55,7 +56,7 @@ def quality(data, seq, refs, grid, v):
                     frame=row["frame"],
                     track=s["track_id"],
                     reference=ref["id"],
-                    label=ref["occupancy_manual"],
+                    label=ref["state"],
                     center_m=float(np.linalg.norm(a.mean(0) - q.mean(0))),
                     corner_rms_m=float(
                         np.sqrt(np.mean(np.sum((a - order) ** 2, axis=1)))
@@ -97,7 +98,7 @@ def evaluate(out):
     v = data["vehicle"]
     frames = load("results/occupancy/map.json")["frames"]
     seq = load("results/occupancy_input/sequence.json")["frames"]
-    refs = load("config/town05_parking_slots_reference.json")["slots"]
+    refs = town05()["slots"]
     grid = GridSpec(100, 100, 0.2)
     stages = {}
     for name, rows in [

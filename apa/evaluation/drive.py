@@ -1,5 +1,6 @@
 """同一条车位线的跨帧稳定性。参考标注与仿真位姿仅用于评价。"""
 import json, csv
+from apa.evaluation.references import town05
 from dataclasses import replace
 import cv2
 import numpy as np
@@ -7,7 +8,7 @@ from apa.adapters.sequence import sample_at
 from apa.evaluation.drive_plot import chart, video_frame
 from apa.pipeline import build, Stream
 from apa.camera_models import mount_matrix
-from apa.storage import read, ROOT, write_json, save_image
+from apa.storage import read, write_json, save_image
 
 
 def line_center(view, spec, pose, edge, params, e):
@@ -86,9 +87,9 @@ def analyze(run, output):
     source = seq["frames"]
     _, grid, fn = build(cfg)
     stream = Stream(fn, cfg["sync"])
-    refs = json.loads(read(ROOT / "config/town05_parking_slots_reference.json"))
+    refs = town05()
     slot = next(s for s in refs["slots"] if s["id"] == "P01")
-    edge = np.array(slot["corners_world_m"])[[1, 2]]
+    edge = np.array(slot["corners"])[[2, 1]]
     mid = edge.mean(axis=0)
     rows = []
     lags = params["delay_frames"]

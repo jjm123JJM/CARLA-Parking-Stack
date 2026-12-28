@@ -83,6 +83,21 @@ class OdometryTests(unittest.TestCase):
         nav.previous_wheel = -0.07
         self.assertIsNone(nav.rolling(-0.07, -0.07, 0, drive)[0])
 
+    def test_reacquisition_keeps_gate_and_limits_jump(self):
+        nav = self.make()
+        self.step(nav, 0)
+        nav.p[:2, :2] = np.eye(2) * 0.01
+        before = nav.x.copy()
+        self.assertFalse(
+            nav.correct([0, 1], np.array([1.0, 0]), 0.025, 9.21, recovery=True)
+        )
+        np.testing.assert_array_equal(before, nav.x)
+        self.assertTrue(
+            nav.correct([0, 1], np.array([0.1, 0]), 0.025, 9.21, recovery=True)
+        )
+        self.assertTrue(0 < nav.x[0] - before[0] <= 0.05)
+        self.assertGreaterEqual(np.linalg.eigvalsh(nav.p).min(), -1e-12)
+
     def test_stamp_and_yaw_wrap(self):
         nav = self.make()
         self.step(nav, 0, yaw=np.pi - 0.001)

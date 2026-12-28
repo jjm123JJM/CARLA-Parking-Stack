@@ -531,7 +531,7 @@ def report(folder):
     from apa.evaluation.dashboard import render
 
     render(folder, manifest, stats, rows, inputs["reference"]["tolerance_m"])
-    if "evaluation_slots" in inputs:
+    if any("requested" in r for r in rows):
         from apa.evaluation.aisle_view import render as maneuvers
 
         maneuvers(folder, rows, inputs)

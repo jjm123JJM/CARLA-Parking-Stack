@@ -77,6 +77,25 @@ class Fusion(unittest.TestCase):
         self.assertNotEqual(self.run_map(), "free")
         self.assertEqual(self.m.cells(0)[200, 300], 2)
 
+    def test_far_projection_stays_blocked(self):
+        self.image[180:220, 328:350] = 30
+        self.assertEqual(self.run_map(), "unknown")
+        self.assertFalse(self.slot["range_supported"])
+        self.assertEqual(self.m.base[200, 340], 2)
+
+    def test_ground_conflict_cannot_release(self):
+        self.image[170:230, 291:360] = 30
+        self.m.support[0, 170:230, 265:300] = 5
+        self.assertEqual(self.run_map(), "unknown")
+        self.assertGreater(self.slot["entrance_hits"], 0)
+        self.assertGreater(self.slot["entrance_ground_fraction"], 0.35)
+
+    def test_direct_obstacle_at_back(self):
+        self.m.base[190:210, 330:350] = 2
+        self.m.support[1, 190:210, 330:350] = 4
+        self.assertEqual(self.run_map(), "occupied")
+        self.assertTrue(self.slot["range_supported"])
+
     def test_shadow(self):
         self.image[165:230, 265:285] = 30
         self.assertEqual(self.run_map(), "occupied")

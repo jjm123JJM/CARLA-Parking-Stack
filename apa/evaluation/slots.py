@@ -23,7 +23,7 @@ def evaluate(rows, predictions, grid, refs, threshold):
         edges = []
         for ref in refs:
             key = ref["id"]
-            quad = grid.world_xy(ref["corners_world_m"], row)
+            quad = grid.world_xy(ref["corners"], row)
             if not grid.contains(grid.pixels(quad)).all():
                 continue
             stats[key]["in_grid"] += 1

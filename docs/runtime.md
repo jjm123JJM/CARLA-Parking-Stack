@@ -47,7 +47,7 @@ flowchart TD
 1. [online.main](../apa/apps/online.py) 解析 suite、case、variant。[catalog.expand](../apa/scenarios/catalog.py) 展开[套件](../scenarios/suites/native.json)、模板、地图与覆盖项，取出场景。场景给定通道、起点、搜位距离、干预与验收条件，目标车位由后续观测产生。
 2. [runner.inputs](../apa/runtime/runner.py) 加载 [body.json](../config/body.json)、tracking、occupancy、search、slots、parking。robust 额外加载 [robust.json](../config/robust.json)。检查步长和网格。参考车位单独放入 reference，构造 Mission 时只传配置和算法参数等运行依赖，参考角点不送给选位器。
 3. connect 检查本机 2000 端口服务的地图列表。[experiment](../apa/storage.py) 建立临时输出，写 inputs.json。[execute](../apa/runtime/runner.py) 写 scenario.json，进入 [session](../apa/adapters/session.py)。要求独占空闲的异步世界，按需切换 Town05_Opt，应用天气并切到 0.05 s 同步步进。
-4. [Live](../apa/adapters/live.py) 经 [attach_rig](../apa/adapters/carla_capture.py) 生成 Model 3，制动落稳。车身刚性安装四路针孔 RGB，前后 1280×720、140°，左右 1024×768、145°。另有 GNSS、IMU、64 线激光雷达、碰撞传感器。高位相机用于录像，碰撞回调负责异常保护。
+4. [Live](../apa/adapters/live.py) 经 [attach_rig](../apa/adapters/carla_capture.py) 生成 Model 3，制动落稳。车身刚性安装四路针孔 RGB，前后 1280×720、140°，左右 1536×1152、145°。另有 GNSS、IMU、128 线前向主激光雷达、12 路模拟超声波和碰撞传感器。高位相机用于录像，碰撞回调负责异常保护。
 5. execute 装配 Live、Odometry、[Intervention](../apa/adapters/crossing.py)、[Recorder](../apa/runtime/recording.py)，调用 Mission.run。默认注入 estimate、choose、command、SearchBuffer 和 Tracker。批量入口 [benchmark.main](../apa/apps/benchmark.py) 在外层遍历场景和重复次数，共用 execute。诊断入口、离线解析规划和批量对比不会在默认单次中串行执行。
 
 ## 2. 理解每 50 ms 的闭环

@@ -35,7 +35,7 @@ def render(folder, rows, inputs):
                 parked={**static, **load(f / "parked_actors.json")},
             )
         )
-    data = json.dumps([inputs["evaluation_slots"], runs], allow_nan=False).replace(
+    data = json.dumps([inputs["reference"]["slots"], runs], allow_nan=False).replace(
         "<", r"\u003c"
     )
     (folder / "maneuvers.html").write_text(

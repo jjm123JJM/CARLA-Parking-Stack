@@ -1,5 +1,6 @@
 """回放四路原图，输出垂直车位及跨帧编号，独立评分。"""
 import json
+from apa.evaluation.references import town05
 import cv2
 import numpy as np
 from apa.pipeline import build, Stream
@@ -106,9 +107,7 @@ def main(argv=None):
             out / "tracks.json",
             dict(session=seq["session"], params=params, frames=results),
         )
-        refs = json.loads(read(ROOT / "config/town05_parking_slots_reference.json"))[
-            "slots"
-        ]
+        refs = town05()["slots"]
         report, matches = evaluate(
             seq["frames"], results, grid, refs, params["match_iou"]
         )

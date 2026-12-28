@@ -73,7 +73,9 @@ def fit(row, aligned, p, edges=None, orient=False):
             else:
                 y, end = np.sign(y) * med
                 meta["edge_risk_m"] = [scatter[0].item(), *uncertainty.tolist()]
-        end -= np.sign(y) * p["stripe_width_m"] / 2
+        # 细化后的底线是实测亮度中心，与车位轴线标注同义。粗检测才使用线宽先验。
+        if "edge_risk_m" not in meta:
+            end -= np.sign(y) * p["stripe_width_m"] / 2
         x0, x1 = q[:2, 0]
         rect = np.array([[x0, y], [x1, y], [x1, end], [x0, end]])
         slots.append({**s, **Slot(rect @ rot(angle), s["score"], key).record(), **meta})

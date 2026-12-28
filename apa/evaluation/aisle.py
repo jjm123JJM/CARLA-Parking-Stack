@@ -63,6 +63,8 @@ def assess(d, case, row, inputs, dt):
     boxes = load(d / "parked_actors.json")
     if set(boxes) != set(case["scene"]["parked"]):
         raise ValueError("邻车布设与任务不符")
+    # 仅离线回放旧记录时沿用随会话冻结的通道边界。新会话只保存一份参考。
+    labels = inputs.get("evaluation_slots", inputs["reference"]["slots"])
     wanted = case["layout"]["target"]
     row.update(requested=wanted, mode=case["request"]["mode"])
     if case["reject_occupied"]:
@@ -70,7 +72,7 @@ def assess(d, case, row, inputs, dt):
         from apa.localization import rot
 
         origin = np.asarray(t["truth"][first])
-        ref = next(s for s in inputs["evaluation_slots"] if s["id"] == wanted)
+        ref = next(s for s in labels if s["id"] == wanted)
         chosen = load(d / "selection.json")["candidates"]
         detected = [s for s in load(d / "candidates.json") if s["track_id"] in chosen]
         occupied = (
@@ -118,7 +120,6 @@ def assess(d, case, row, inputs, dt):
     from apa.scenarios.catalog import record
 
     native = record("maps", "town05_parked")
-    labels = inputs["evaluation_slots"]
     if set(native) != {r["id"] for r in labels if r["state"] == "occupied"}:
         raise ValueError("缺少原生静态车辆轮廓")
     boxes = {**native, **boxes}

@@ -66,7 +66,7 @@ python -m apa.evaluation.town05
 
 ## 车身附近的相机安装实验
 
-默认基线保持不变。以下命令运行独立的 local 实验。前后相机 1280×720、140°，左右相机 1024×768、145°。位置来自仿真包围盒估计，未使用量产标定。
+默认基线保持不变。以下命令运行独立的 local 实验。前后相机 1280×720、140°，左右相机 1536×1152、145°。位置来自仿真包围盒估计，未使用量产标定。
 
 ```powershell
 python -m apa.apps.diagnose town05 --config config/body.json --output results/town05_parking/body

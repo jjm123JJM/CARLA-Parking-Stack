@@ -26,6 +26,7 @@ class Intervention:
         self.z = case["scene"]["walker_z"]
         self.walker = None
         self.triggered = False
+        self.trace = {}
 
     def trigger(self, mission, progress):
         if (
@@ -37,6 +38,7 @@ class Intervention:
         self.walker = crossing(self.st, mission.map.origin, self.cfg, self.z)
         self.triggered = True
         self.born = mission.t
+        self.trace.update(spawn=mission.t, actor=self.walker.id)
         mission.event("CROSSING" if self.cfg["kind"] == "crossing" else "BLOCK")
 
     def update(self, t):
@@ -47,4 +49,5 @@ class Intervention:
         ):
             if self.walker.destroy():
                 self.st.actors.remove(self.walker)
+                self.trace["removed"] = t
             self.walker = None

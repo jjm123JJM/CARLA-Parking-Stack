@@ -9,6 +9,8 @@ from apa.contracts import Camera, Calibration, Frame, GroundModel
 
 
 class Live:
+    injection = None
+
     def __init__(
         self,
         st,
@@ -225,6 +227,8 @@ class Live:
         bus.send("nav", tick, now, (fix, imu, self.chassis()))
         emit = self.step_index % self.period == 0
         if emit:
+            if self.injection:
+                xyz = self.injection.alter("lidar", tick, xyz)
             bus.send("lidar", tick, now, xyz)
         clouds = {}
         for key, q in self.probes.items():
@@ -239,9 +243,13 @@ class Live:
                 raw[:, 3],
             )
         for echo in self.array.group(self.step_index, now, clouds):
+            if self.injection:
+                echo = self.injection.alter("uss/" + echo.sensor_id, tick, echo)
             bus.send("uss/" + echo.sensor_id, tick, now, echo, echo.receive_s)
         self.step_index += 1
         img = self._image(tick)
+        if img is not None and self.injection:
+            img = self.injection.alter("camera", tick, img)
         if img is not None:
             bus.send("camera", img.frame, img.snapshot_time_s, img, now)
         delivered = bus.advance(now)
@@ -262,7 +270,9 @@ class Live:
                 a = m.value - self.mount
                 az = np.degrees(np.arctan2(a[:, 1], a[:, 0]))
                 info.update(
-                    count=len(a), az_min=float(az.min()), az_max=float(az.max())
+                    count=len(a),
+                    az_min=float(az.min()) if len(a) else None,
+                    az_max=float(az.max()) if len(a) else None,
                 )
             summary["messages"].append(info)
         self.trace.append(summary)

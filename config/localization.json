@@ -23,17 +23,17 @@
     2,
     -1
   ],
-  "wheel_std_mps": 0.035,
+  "wheel_std_mps": 0.06,
   "wheel_gate_mps": 0.06,
   "accel_std_mps2": 0.045,
   "gyro_std_rad_s": 0.012,
   "compass_std_deg": 0.3,
   "limit_sigma_m": 0.15,
   "calibration_frames": 18,
-  "turn_weight": 0.04,
+  "turn_weight": 0.0,
   "differential_gate_mps": 0.12,
   "transient_gate_mps": 0.045,
   "creep_mps": 0.12,
   "still_frames": 3,
-  "lateral_std_mps": 0.25
+  "lateral_std_mps": 0.1
 }

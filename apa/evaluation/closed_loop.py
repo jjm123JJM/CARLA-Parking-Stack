@@ -27,7 +27,7 @@ def grade(log, goal, v, origin, refs, slot):
     grid = GridSpec(100, 100, 0.2)
     corners = footprint(final, v)
     for ref in refs:
-        poly = grid.world_xy(ref["corners_world_m"], origin).astype(np.float32)
+        poly = grid.world_xy(ref["corners"], origin).astype(np.float32)
         if iou(poly, np.array(slot["corners_m"])) >= 0.65:
             stats.update(
                 reference=ref["id"],

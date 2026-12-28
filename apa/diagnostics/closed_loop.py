@@ -39,10 +39,7 @@ def main(argv=None):
     with np.load(ROOT / folder / "evidence.npz") as layers:
         inferred = layers["inferred"]
     path = np.vstack([s["pose"] for s in plan])
-    refs = [
-        dict(id=r["id"], corners_world_m=r["corners"])
-        for r in snap["reference"]["slots"]
-    ]
+    refs = snap["reference"]["slots"]
 
     def check(track):
         mask = sweep(track, g, v, dict(sample_m=p["step_m"], margin_m=p["margin_m"]), 3)

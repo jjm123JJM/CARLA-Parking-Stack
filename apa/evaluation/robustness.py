@@ -1,11 +1,12 @@
 """固定输入图像，单独注入标定、时间和丢帧故障。仅写一份诊断摘要。"""
 import argparse
+from apa.evaluation.references import town05
 from pathlib import Path
 from dataclasses import replace
 from apa.pipeline import load_frame, build, process
 from apa.evaluation.references import read
 from apa.evaluation.town05 import measure
-from apa.storage import ROOT, write_json
+from apa.storage import write_json
 from apa.camera_models import mount_matrix
 
 
@@ -16,7 +17,7 @@ def probe(run):
     meta = read(run / "capture.json")
     data = load_frame(run, cfg)
     _, spec, fn = build(cfg)
-    refs = read(ROOT / "config/town05_parking_slots_reference.json")
+    refs = town05()
     result = {"result_id": report["result_id"], "ground": "local", "perturbations": {}}
     for height, pitch in [(0, 0), (0.05, 0), (0.1, 0), (0, 2)]:
         cameras = {}
@@ -31,7 +32,7 @@ def probe(run):
         for slot in refs["slots"]:
             if slot["id"] in ("P01", "P02"):
                 uv = spec.pixels(
-                    spec.world_xy(slot["corners_world_m"], meta["reference"])
+                    spec.world_xy(slot["corners"], meta["reference"])
                 )
                 lines[slot["id"]] = measure(
                     view.bgr, view.valid, uv, spec, cfg["evaluation"]

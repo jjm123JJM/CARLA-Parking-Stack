@@ -23,6 +23,9 @@ def replay(folder, inputs, cfg):
     model.base = np.load(folder / "map.npy")
     with np.load(folder / "evidence.npz") as evidence:
         model.source = evidence["source"]
+        model.measured = evidence["raw"]
+        model.support = evidence["support"]
+        model.layers["echo_arc"] = evidence["echo_arc"]
 
     def detect(images, enhanced):
         options = dict(search=opt, fusion=params["fusion"])
@@ -66,7 +69,7 @@ def replay(folder, inputs, cfg):
         if (folder / "parked_actors.json").exists()
         else set()
     )
-    for ref in inputs.get("evaluation_slots", inputs["reference"]["slots"]):
+    for ref in inputs["reference"]["slots"]:
         if ref["state"] != "free" or ref["id"] in parked:
             continue
         q = np.asarray(ref["corners"])

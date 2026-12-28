@@ -168,7 +168,7 @@ def audit(row, result, pose, refs, grid, v, p, cells):
         check[str(n)] = decide(row["slots"], inflated, grid, v, p)["target_id"]
     candidates = []
     for ref in refs:
-        poly = grid.world_xy(ref["corners_world_m"], pose).astype(np.float32)
+        poly = grid.world_xy(ref["corners"], pose).astype(np.float32)
         candidates.append((iou(np.array(slot["corners_m"]), poly), ref["id"], poly))
     overlap, name, poly = max(candidates, key=lambda x: x[0])
     report = dict(target=tid, inflated_target_by_cells=check)
