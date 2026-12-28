@@ -115,7 +115,7 @@ carla-parking evaluate
 
 ## 离线测试
 
-在源码根目录执行 `python -m unittest discover -s tests -v`。部分历史回放需要本地证据，缺失时按需跳过。普通用户无需设置 APA_REQUIRE_REPLAY。Git 仓库记录提交和工作区状态，ZIP 或 wheel 不借用当前目录的 Git 元数据。新版记录使用 schema 2，按源码及资源的逻辑路径计算摘要并统一 CRLF/LF。旧版原始记录及摘要保持原样。
+在源码根目录执行 `python -m unittest discover -s tests -v`。部分历史回放需要本地证据，缺失时按需跳过。只有在具备完整回放数据并要求所有回放都执行时，才需要设置 `APA_REQUIRE_REPLAY=1`。Git 仓库记录提交和工作区状态，ZIP 或 wheel 不借用当前目录的 Git 元数据。新版记录使用 schema 2，按源码及资源的逻辑路径计算摘要并统一 CRLF/LF。旧版原始记录及摘要保持原样。
 
 ## 常见问题
 

@@ -19,7 +19,7 @@ carla-parking run --suite motion --case only --select user
 python -m apa.apps.benchmark --suite motion
 ```
 
-下列命令仅重新评分或复核已有记录。开发时按研究问题选场景，首轮 48 次与早期六场试验仅保留为研究证据。
+下列命令仅重新评分或复核已有记录。
 
 ```powershell
 python -m apa.apps.benchmark --suite motion --rescore
@@ -36,7 +36,7 @@ python -m apa.apps.diagnose aisle
 
 ## 历史 Town05_Opt 定向试验（旧传感器）
 
-本轮每场一次。四个泊入任务完成三个，另有一个占用拒绝任务。五次均无碰撞，三次入位均未侵入其他标注车位。邻车距离按仿真采样和轮廓量测，人工边界存在约 10 cm 标注容差。
+以下五个场景各运行一次。四个泊入任务完成三个，另有一个占用拒绝任务。五次均无碰撞，三次入位均未侵入其他标注车位。邻车距离按仿真采样和轮廓量测，人工边界存在约 10 cm 标注容差。
 
 | 场景 | 结果 | 换向 | 邻车最近距离 | 首次规划墙钟时间 |
 |---|---|---:|---:|---:|
@@ -46,10 +46,10 @@ python -m apa.apps.diagnose aisle
 | narrow 对排前移 1.20 m | 泊入失败，停在搜位终点 | 0 | — | 0.253 s |
 | occupied 指定已占用 B08 | 核实占用并拒绝 | 0 | — | <0.001 s |
 
-adjust 的执行计划按米依次为前 2.34、倒 2.16、前 1.87、倒 3.08、前 0.73、倒 4.83。搜索初值按最终标准复核有 11 个禁行格，优化后为零。only 和 unseen 的首条初值分别有 14 和 8 格，优化后均为零。初值只供优化，不能直接下发。同步仿真求解时世界暂停，5.249 s 是后续性能瓶颈。
+adjust 的执行计划按米依次为前 2.34、倒 2.16、前 1.87、倒 3.08、前 0.73、倒 4.83。搜索初值按最终标准复核有 11 个禁行格，优化后为零。only 和 unseen 的首条初值分别有 14 和 8 格，优化后均为零。初值只供优化，不能直接下发。同步仿真求解时世界暂停，5.249 s 的计算耗时限制了实时性。
 
-五场首轮决策、拒绝原因和已有轨迹逐点复现。narrow 两端车身均通过检查，在当前搜索预算和过滤条件下没有可用初值，不能据此判定物理上无法泊入。固定 only 的感知和目标，只将后轴起点向前平移 1.5 m，得到倒 0.29、前 1.61、倒 8.40 m。前移 4 m 可直接倒 9.44 m。这两次只验证规划，未重采传感器或执行闭环。历史六场与首轮采集不参与本轮统计。
+五场首轮决策、拒绝原因和已有轨迹逐点复现。narrow 两端车身均通过检查，在当前搜索预算和过滤条件下没有可用初值，不能据此判定物理上无法泊入。固定 only 的感知和目标，只将后轴起点向前平移 1.5 m，得到倒 0.29、前 1.61、倒 8.40 m。前移 4 m 可直接倒 9.44 m。这两次只验证规划，未重采传感器或执行闭环。
 
 ## RoadRunner 可行性
 
-实测 MATLAB R2023b 与 Automated Driving Toolbox 23.2 使用内置 roadrunner 接口连接 RoadRunner R2024a，无界面读取空项目、场景及世界范围后关闭。未生成或导出地图。后续可先用 [OpenDRIVE 联调](https://www.mathworks.com/help/roadrunner-scenario/ug/export-scenes-visualizations-to-carla.html)验证路网，标线、材质与碰撞仍需完整三维地图。Windows 发行版不直接运行 [CARLA 0.9.16 的 Linux Docker 导入流程](https://carla.readthedocs.io/en/0.9.16/tuto_M_add_map_package/)。另一路径是准备兼容的源码、UE4 工程及插件，先验证最小地图和目标平台打包。
+实测 MATLAB R2023b 与 Automated Driving Toolbox 23.2 使用内置 roadrunner 接口连接 RoadRunner R2024a，无界面读取空项目、场景及世界范围后关闭。未生成或导出地图。[OpenDRIVE 联调](https://www.mathworks.com/help/roadrunner-scenario/ug/export-scenes-visualizations-to-carla.html)可验证路网，标线、材质与碰撞仍需完整三维地图。Windows 发行版不直接运行 [CARLA 0.9.16 的 Linux Docker 导入流程](https://carla.readthedocs.io/en/0.9.16/tuto_M_add_map_package/)。

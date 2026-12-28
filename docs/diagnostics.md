@@ -2,25 +2,15 @@
 
 [文档中心](README.md) · [快速开始](quickstart.md) · [接口说明](architecture.md)
 
-以下是独立模块的研究工具。先按各节采集输入，再运行依赖本地记录的回放。只想完成泊车时使用 `carla-parking demo`。
+本页介绍单模块采集、回放和故障定位。按[安装指南](quickstart.md)配置环境后，在源码根目录运行命令。在线采集需要独占 CARLA 实例，离线回放需要先生成对应输入。若需保存同步帧，可在批测命令中添加 `--collect`。
 
-[驾驶员交互、控制权移交和停车评价](driver.md)
-
-[静止启动与近场观测](nearfield.md)
-
-
-[驾驶员停车后选位、地图观测覆盖和可行域实验](activation.md)
-
-
-从[项目首页](../README.md)完成安装。以下命令在仓库根目录执行，在线采集需要独占 CARLA 实例。
-
-[首轮问题记录](field.md)仅保留摘要。按需采集同步帧使用 benchmark --collect。
+[驾驶员交互](driver.md) · [静止启动](nearfield.md) · [覆盖与可行域](activation.md) · [失效分析](field.md)
 
 ## 专项诊断与旧命令迁移
 
-早期行驶与占用实验原始序列已清理。需要重新生成时先运行 drive 和 occupancy --capture，再按下文顺序生成各自的派生结果。
+仓库不含行驶与占用实验的原始序列。首次回放前运行 drive 和 occupancy --capture，再按下文顺序生成各自的派生结果。
 
-运行 `python -m apa.apps.diagnose --help` 列出专项工具。原 `python -m apa.apps.<工具名>` 统一改为 `python -m apa.apps.diagnose <工具名>`，工具参数不变。原模块路径不再提供转发。单次在线任务和批测无需先做这些实验。
+运行 `python -m apa.apps.diagnose --help` 列出专项工具。原 `python -m apa.apps.<工具名>` 统一改为 `python -m apa.apps.diagnose <工具名>`，工具参数不变。单次在线任务和批测无需先做这些实验。
 
 | 任务 | 子命令 | 用途 |
 | --- | --- | --- |

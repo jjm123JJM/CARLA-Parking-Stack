@@ -106,7 +106,7 @@ flowchart TD
 
 | 想回答的问题 | 从 results/online 依次看 |
 | --- | --- |
-| 本次到底运行了什么 | run.json、scenario.json、inputs.json，异常时核对会话避免读到上次结果 |
+| 如何确认运行配置 | run.json、scenario.json、inputs.json，异常时核对会话避免读到上次结果 |
 | 为什么没选这个车位 | slots.json → candidates.json → decisions.json → map.npy |
 | 为什么停车或改变路径 | summary.json 的事件帧 → telemetry.json 的控制与速度 → plans.json 的两次路径 |
 | 为什么停好仍失败 | score.json 的 reason、参考匹配和余量 → cleanup.json、weather_cleanup.json |

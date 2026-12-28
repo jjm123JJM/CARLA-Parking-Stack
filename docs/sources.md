@@ -22,4 +22,10 @@
 - 演示制作使用 Pillow、OpenCV、NumPy、Matplotlib 色表与 FFmpeg。图像处理工具不随项目分发，正常运行无需额外安装这些制作工具。
 - 原生场景独立标注见 [town05_slots.json](../scenarios/maps/town05_slots.json)，用于场景核验和独立评分。RoadRunner 示例没有附带真实地图。
 
-第三方组件、地图、车辆模型和标识适用各自的许可条款。工程管理参考来源见[开发规范](../CONTRIBUTING.md)。
+第三方组件、地图、车辆模型和标识适用各自的许可条款。
+
+## 测试与代码审查参考
+
+- [Autoware Universe 差异构建](https://github.com/autowarefoundation/autoware_universe/blob/ca2ac55cd3c9f331bbdc0419b88bca56d3b46c00/.github/workflows/build-and-test-differential.yaml)
+- [ScenarioRunner 单测](https://github.com/carla-simulator/scenario_runner/blob/0790213876fd3bbde39c3aafc22f7004f8d069bc/.github/workflows/unit_test.yml) 与 [场景管理器](https://github.com/carla-simulator/scenario_runner/blob/0790213876fd3bbde39c3aafc22f7004f8d069bc/srunner/scenariomanager/scenario_manager.py)
+- [PythonRobotics 贡献检查](https://github.com/AtsushiSakai/PythonRobotics/blob/ef64608ceb0012f2a0b3d532fddc80243e807cfa/.github/pull_request_template.md) 与 [Hybrid A* 测试](https://github.com/AtsushiSakai/PythonRobotics/blob/ef64608ceb0012f2a0b3d532fddc80243e807cfa/tests/test_hybrid_a_star.py)

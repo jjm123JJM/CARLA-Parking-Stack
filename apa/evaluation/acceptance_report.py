@@ -99,7 +99,7 @@ def publish(root, manifest, rows):
     note = (
         "本次使用脚本输入复现八个代表场景，不计入原正式验收。"
         if manifest.get("profile") == "representative"
-        else "任务状态沿用原评分。符合性按预设行为单独判断。完整交付还需离线复核及可见界面走查。"
+        else "任务状态来自单场景评分。场景符合性按预期行为单独判断，例如拒绝驶入已占用车位。"
     )
     with experiment(root / "report") as out:
         write_json(out / "report.json", dict(**data, runs=rows, manifest=manifest))

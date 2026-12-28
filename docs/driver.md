@@ -40,7 +40,7 @@ carla-parking interactive
 | driver.json / telemetry.json | 按帧对齐意图和执行，检查 owner、held、manual_input、watch_hits、clear_ticks。独立速度取真值速度和相邻位移速度的较大值 |
 | emergency.json | 控制循环异常后单独记录制动速度及连续停稳证据。主遥测止于异常前最后完整帧。无法取得完整证据时不确认停稳 |
 
-## 定向实验与资料管理
+## 驾驶员交互测试与输出文件
 
 ```powershell
 python -m apa.apps.diagnose driver --case reverse_takeover
@@ -48,7 +48,7 @@ python -m apa.apps.diagnose driver --panel
 python -m apa.apps.diagnose driver --rescore
 ```
 
-前两条连接独占的 CARLA 实例，分别验证倒车接管、隐藏 Tk 画布点击。第三条只用本地数据重新评分。省略选项会更新整组定向实验。每个条件只维护一份最新记录，未指定固定回归集合。
+前两条连接独占的 CARLA 实例，分别验证倒车接管、隐藏 Tk 画布点击。第三条只用本地数据重新评分。省略选项会更新整组定向实验。重复执行同一条件会更新对应结果。
 
 | 名称 | 要核验的现象 |
 |---|---|
@@ -61,4 +61,4 @@ python -m apa.apps.diagnose driver --rescore
 
 人工交互输出位于 results/driver。定向实验位于 results/trials/driver-*，统一报告为 results/diagnostics/driver/report.json。passed 描述实验是否符合预期。定位消息丢失导致异常的样本保留 failure.txt、部分遥测及独立制动记录，无正常结束录像。其余样本的 video.json 给出实际录像首尾帧和缺口。
 
-驾驶员实验保留候选、地图、风险证据和规划输入，支持重算评价及重放已求解的路径。该组取消 views.npz，无法从中重新运行原图视觉精化。视觉与融合对照仍使用各自的批测观测。隐藏窗口联调不覆盖真人操作和实际墙钟延迟。
+驾驶员实验保留候选、地图、风险证据和规划输入，支持重算评价及重放已求解的路径。此类记录不含 views.npz，无法从中重新运行原图视觉精化。视觉与融合对照仍使用各自的批测观测。隐藏窗口联调不覆盖真人操作和实际墙钟延迟。
