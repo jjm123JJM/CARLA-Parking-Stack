@@ -1,6 +1,6 @@
 # 自动泊车场景库 v1
 
-[V1.0 正式验收方案（待确认）](acceptance.md) · [驾驶员交互、控制权移交和停车评价](driver.md)
+[V1.0 正式验收方案](acceptance.md) · [驾驶员交互、控制权移交和停车评价](driver.md)
 
 [当前传感器和时序](sensors.md)已切换为 production。
 
